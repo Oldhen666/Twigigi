@@ -3579,6 +3579,30 @@ export function likeCount(productId: string) {
   return num(row?.n);
 }
 
+export function listingLikes(productIds: string[], userId: string, visitorId: string) {
+  const ids = [...new Set(productIds.filter(Boolean))];
+  if (ids.length === 0) return [] as Array<{ id: string; count: number; liked: boolean }>;
+  const marks = ids.map(() => "?").join(", ");
+  const counts = many(
+    `SELECT product_id, COUNT(*) AS n FROM (
+       SELECT product_id FROM likes WHERE product_id IN (${marks})
+       UNION ALL
+       SELECT product_id FROM guest_likes WHERE product_id IN (${marks})
+     ) AS all_likes
+     GROUP BY product_id`,
+    ...ids,
+    ...ids,
+  );
+  const likedRows = userId
+    ? many(`SELECT product_id FROM likes WHERE user_id = ? AND product_id IN (${marks})`, userId, ...ids)
+    : visitorId
+      ? many(`SELECT product_id FROM guest_likes WHERE visitor_id = ? AND product_id IN (${marks})`, visitorId, ...ids)
+      : [];
+  const countById = new Map(counts.map((row) => [str(row.product_id), num(row.n)]));
+  const liked = new Set(likedRows.map((row) => str(row.product_id)));
+  return ids.map((id) => ({ id, count: countById.get(id) ?? 0, liked: liked.has(id) }));
+}
+
 export function isGuestLiked(visitorId: string, productId: string) {
   if (!visitorId) return false;
   return Boolean(one("SELECT 1 AS n FROM guest_likes WHERE visitor_id = ? AND product_id = ?", visitorId, productId));
@@ -3702,6 +3726,7 @@ export type ReviewRecord = {
   createdAt: string;
   displayName: string;
   productTitle: string;
+  productSlug: string;
   publicRef: string;
   kind: InteractionKind;
 };
@@ -3838,13 +3863,14 @@ function mapReview(row: Row): ReviewRecord {
     createdAt: str(row.created_at),
     displayName: str(row.display_name),
     productTitle: str(row.product_title),
+    productSlug: str(row.product_slug),
     publicRef: str(row.public_ref),
     kind,
   };
 }
 
 const REVIEW_SELECT = `
-  SELECT r.*, u.display_name, COALESCE(p.title, '') AS product_title, COALESCE(i.public_ref, '') AS public_ref, COALESCE(i.kind, 'order') AS kind
+  SELECT r.*, u.display_name, COALESCE(p.title, '') AS product_title, COALESCE(p.slug, '') AS product_slug, COALESCE(i.public_ref, '') AS public_ref, COALESCE(i.kind, 'order') AS kind
   FROM reviews r
   JOIN users u ON u.id = r.user_id
   LEFT JOIN products p ON p.id = r.product_id
@@ -3853,6 +3879,10 @@ const REVIEW_SELECT = `
 
 export function listProductReviews(productId: string) {
   return many(`${REVIEW_SELECT} WHERE r.product_id = ? ORDER BY r.created_at DESC`, productId).map(mapReview);
+}
+
+export function listSellerReviews(sellerId: string) {
+  return many(`${REVIEW_SELECT} WHERE r.seller_id = ? ORDER BY r.created_at DESC`, sellerId).map(mapReview);
 }
 
 export function listUserReviews(userId: string) {

@@ -1,34 +1,46 @@
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { toggleFollowSeller } from "@/lib/actions";
+import { enterSellerAccount, toggleFollowSeller } from "@/lib/actions";
 import { Logo } from "@/components/logo";
 import { BackButton } from "@/components/back-button";
 import { CopyText } from "@/components/copy-text";
 import { QuoteProfileBlock } from "@/components/quote-profile";
 import { SellerBio } from "@/components/seller-bio";
 import { SellerListings } from "@/components/seller-listings";
+import { SellerStore, type ShopListing, type ShopReview } from "@/components/seller-store";
+import { Stars } from "@/components/stars";
 import { listingStillPaid } from "@/lib/billing";
 import { getCurrentUser, getImpersonation } from "@/lib/auth";
 import { DisplayNameForm } from "@/components/display-name-form";
 import { UsernameForm } from "@/components/username-form";
 import { filterLiveTwigs, getPublicSeller, staticProductParams } from "@/lib/catalog";
 import { sellerPath } from "@/lib/seller-route";
-import { findUserById, findUserByUsername, followerCount, isFollowing, sellerBusinessProfiles, sellerProducts } from "@/lib/db";
-import { addDays, ctaCopy, DEACTIVATION_GRACE_DAYS, formatBillingDate, isTwigLive } from "@/lib/format";
+import { findUserById, findUserByUsername, followerCount, isFollowing, listingLikes, listSellerReviews, sellerBusinessProfiles, sellerProducts, type ReviewRecord } from "@/lib/db";
+import { addDays, ctaCopy, DEACTIVATION_GRACE_DAYS, formatBillingDate, formatDate, isTwigLive } from "@/lib/format";
 import { listingPrice } from "@/lib/quote-price";
+import { readVisitor } from "@/lib/visitor";
 import { PROVINCES } from "@/lib/places";
-import type { Product } from "@/lib/types";
+import type { BusinessProfile } from "@/lib/quote-followup-store";
+import type { Product, PublicProduct } from "@/lib/types";
 
 export function generateStaticParams() {
   const names = new Set(staticProductParams().map((item) => item.username));
   return [...names].map((username) => ({ username }));
 }
 
-async function SellerPage({ params }: { params: Promise<{ username: string }> }) {
+async function SellerPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ username: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   await connection();
   const { username } = await params;
+  const query = await searchParams;
   const publicId = sellerPath(username);
   if (!publicId) notFound();
   const seller = await getPublicSeller(publicId);
@@ -36,30 +48,88 @@ async function SellerPage({ params }: { params: Promise<{ username: string }> })
   const account = await getCurrentUser();
   const acting = Boolean(await getImpersonation());
   const owner = Boolean(account && account.publicId === seller.publicId);
-  const products = account && owner
+  const staff = Boolean(account && (owner || account.role === "admin"));
+  const preview = query.shop === "1" && staff;
+  const manage = staff && !preview;
+  const liveProducts = await filterLiveTwigs(seller.products);
+  const products = account && owner && manage
     ? sellerProducts(account.id).filter((product) => product.status === "deactivated" || isTwigLive(product))
-    : await filterLiveTwigs(seller.products);
+    : liveProducts;
   const pagePath = `/${seller.publicId}`;
   const sellerId = findUserByUsername(seller.publicId);
   const profile = sellerId ? findUserById(sellerId) : null;
   const followers = sellerId ? followerCount(sellerId) : 0;
   const following = Boolean(account && sellerId && isFollowing(account.id, sellerId));
   const businesses = sellerId
-    ? sellerBusinessProfiles(sellerId, owner ? null : products.filter((product) => product.cta === "quote").map((product) => product.id))
+    ? sellerBusinessProfiles(sellerId, owner && manage ? null : liveProducts.filter((product) => product.cta === "quote").map((product) => product.id))
     : [];
-  const place = sellerLocation(products.map((product) => product.location));
+  const place = sellerLocation((manage && owner ? products : liveProducts).map((product) => product.location));
   const listingLabel = products.length === 1 ? "1 listing" : `${products.length} listings`;
   const followerLabel = followers === 1 ? "1 follower" : `${followers} followers`;
   const reviewLabel = seller.ratingCount === 1 ? "1 review" : `${seller.ratingCount} reviews`;
+  const shopReviews = sellerId ? listSellerReviews(sellerId) : [];
+  const reviewAverage = shopReviews.length ? shopReviews.reduce((sum, review) => sum + review.overall, 0) / shopReviews.length : null;
+  const liveReviewLabel = shopReviews.length === 1 ? "1 review" : `${shopReviews.length} reviews`;
+
+  if (!manage) {
+    const likerId = account && !owner ? account.id : "";
+    const visitorId = account ? "" : await readVisitor();
+    const likes = new Map(listingLikes(liveProducts.map((product) => product.id), likerId, visitorId).map((row) => [row.id, row]));
+    const returnTo = preview ? `${pagePath}?shop=1` : pagePath;
+    return (
+      <ShopPage
+        sellerName={seller.displayName}
+        username={seller.username}
+        publicId={seller.publicId}
+        place={place}
+        bio={profile?.bio ?? ""}
+        followers={followers}
+        following={following}
+        signedIn={Boolean(account)}
+        owner={owner}
+        preview={preview}
+        pagePath={pagePath}
+        returnTo={returnTo}
+        reviewAverage={reviewAverage}
+        reviewLabel={liveReviewLabel}
+        businesses={businesses}
+        listings={liveProducts.map((product) => shopListing(product, likes.get(product.id)))}
+        reviews={shopReviews.map((review) => shopReview(review, seller.publicId, new Set(liveProducts.map((product) => product.slug))))}
+      />
+    );
+  }
+
+  if (!owner) {
+    const catalog = sellerId ? sellerProducts(sellerId) : [];
+    return (
+      <StaffPage
+        sellerName={seller.displayName}
+        username={seller.username}
+        publicId={seller.publicId}
+        email={profile?.email ?? ""}
+        sellerUserId={sellerId ?? ""}
+        suspended={Boolean(profile?.suspended)}
+        pagePath={pagePath}
+        products={catalog}
+        reviewAverage={reviewAverage}
+        reviews={shopReviews.map((review) => shopReview(review, seller.publicId, new Set(liveProducts.map((product) => product.slug))))}
+      />
+    );
+  }
+
   return (
     <main className="mx-auto w-full max-w-3xl px-5 py-6">
       <header className="flex items-center justify-between gap-3">
         <Logo />
-        <p className="text-sm text-muted">Seller profile</p>
+        <p className="text-sm text-muted">Your tools</p>
       </header>
       <div className="mt-3">
-        <BackButton href={owner ? "/dashboard" : ""} />
+        <BackButton href="/dashboard" />
       </div>
+      <p className="mt-4 text-sm text-muted">
+        Customers see your shop, including people who are not signed in. They can browse products, read reviews, and like a product.
+        <Link href={`${pagePath}?shop=1`} className="ml-2 font-medium text-forest">View shop</Link>
+      </p>
       <section className="mt-6 rounded-3xl border border-line bg-card p-4 sm:p-5">
         <div className="flex gap-4">
           <span className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-[#e7efe6] text-forest" aria-hidden>
@@ -142,12 +212,299 @@ async function SellerPage({ params }: { params: Promise<{ username: string }> })
   );
 }
 
-export default function Page({ params }: { params: Promise<{ username: string }> }) {
+export default function Page({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ username: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   return (
     <Suspense fallback={<p className="px-5 py-8 text-muted">Loading…</p>}>
-      <SellerPage params={params} />
+      <SellerPage params={params} searchParams={searchParams} />
     </Suspense>
   );
+}
+
+function ShopPage({
+  sellerName,
+  username,
+  publicId,
+  place,
+  bio,
+  followers,
+  following,
+  signedIn,
+  owner,
+  preview,
+  pagePath,
+  returnTo,
+  reviewAverage,
+  reviewLabel,
+  businesses,
+  listings,
+  reviews,
+}: {
+  sellerName: string;
+  username: string;
+  publicId: string;
+  place: string;
+  bio: string;
+  followers: number;
+  following: boolean;
+  signedIn: boolean;
+  owner: boolean;
+  preview: boolean;
+  pagePath: string;
+  returnTo: string;
+  reviewAverage: number | null;
+  reviewLabel: string;
+  businesses: BusinessProfile[];
+  listings: ShopListing[];
+  reviews: ShopReview[];
+}) {
+  const productLabel = listings.length === 1 ? "1 product" : `${listings.length} products`;
+  const followerLabel = followers === 1 ? "1 follower" : `${followers} followers`;
+  const mark = businesses.find((business) => business.logo)?.logo ?? "";
+  return (
+    <main className="mx-auto w-full max-w-5xl px-5 py-6">
+      <header className="flex items-center justify-between gap-3">
+        <Logo />
+        <p className="text-sm text-muted">Shop</p>
+      </header>
+      <div className="mt-3">
+        <BackButton href={preview && owner ? pagePath : ""} />
+      </div>
+      {preview ? (
+        <p className="mt-4 rounded-2xl border border-line bg-card px-4 py-3 text-sm">
+          This is the shop customers see, including people who are not signed in.
+          <Link href={pagePath} className="ml-2 font-medium text-forest">{owner ? "Back to your tools" : "Back to admin view"}</Link>
+        </p>
+      ) : null}
+      <section className="mt-6 overflow-hidden rounded-[28px] border border-line bg-card">
+        <div className="bg-forest px-5 py-6 text-card sm:px-8">
+          <p className="text-xs uppercase tracking-[0.18em] text-white/70">Shop</p>
+          <div className="mt-3 flex items-center gap-4">
+            {mark ? (
+              <Image src={mark} alt="" width={64} height={64} unoptimized className="size-16 rounded-2xl bg-white object-cover" />
+            ) : (
+              <span className="grid size-16 shrink-0 place-items-center rounded-2xl bg-white/15">
+                <PersonIcon />
+              </span>
+            )}
+            <div className="min-w-0">
+              <h1 className="font-serif text-4xl leading-tight sm:text-5xl">{sellerName}</h1>
+              <p className="mt-1 text-sm text-white/80">{username}{place ? ` · ${place}` : ""}</p>
+            </div>
+          </div>
+        </div>
+        <div className="px-5 py-5 sm:px-8">
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+            {reviewAverage != null ? (
+              <a href="#reviews" className="inline-flex items-center gap-1.5">
+                <Stars value={reviewAverage} />
+                <span className="font-medium text-ink">{reviewAverage.toFixed(1)}</span>
+                <span>{reviewLabel}</span>
+              </a>
+            ) : (
+              <a href="#reviews" className="hover:text-ink">No reviews yet</a>
+            )}
+            <a href="#products" className="hover:text-ink">{productLabel}</a>
+            <span>{followerLabel}</span>
+          </p>
+          {bio ? <p className="mt-3 max-w-2xl text-sm leading-6">{bio}</p> : null}
+          {businesses.length > 0 ? (
+            <div className="mt-5 space-y-5 border-t border-line pt-5">
+              {businesses.map((business) => (
+                <QuoteProfileBlock key={business.id} name={business.name} bio={business.bio} logo={business.logo} photos={business.photos} />
+              ))}
+            </div>
+          ) : null}
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            {owner ? null : signedIn ? (
+              <form action={toggleFollowSeller}>
+                <input type="hidden" name="seller" value={publicId} />
+                <input type="hidden" name="next" value={returnTo} />
+                <button className="inline-flex h-10 items-center rounded-full border border-line bg-white px-4 text-sm font-medium text-forest">
+                  {following ? "Following" : "Follow"}
+                </button>
+              </form>
+            ) : (
+              <Link href={`/login?next=${encodeURIComponent(returnTo)}`} className="inline-flex h-10 items-center rounded-full border border-line bg-white px-4 text-sm font-medium text-forest">
+                Follow
+              </Link>
+            )}
+            <CopyText
+              value={pagePath}
+              label="Copy shop link"
+              className="inline-flex h-10 items-center gap-2 rounded-full border border-line bg-white px-4 text-sm text-ink"
+            />
+          </div>
+        </div>
+      </section>
+      <SellerStore
+        username={publicId}
+        listings={listings}
+        reviews={reviews}
+        reviewAverage={reviewAverage}
+        canLike={!owner}
+        returnTo={returnTo}
+      />
+    </main>
+  );
+}
+
+function StaffPage({
+  sellerName,
+  username,
+  publicId,
+  email,
+  sellerUserId,
+  suspended,
+  pagePath,
+  products,
+  reviewAverage,
+  reviews,
+}: {
+  sellerName: string;
+  username: string;
+  publicId: string;
+  email: string;
+  sellerUserId: string;
+  suspended: boolean;
+  pagePath: string;
+  products: Product[];
+  reviewAverage: number | null;
+  reviews: ShopReview[];
+}) {
+  const reviewLabel = reviews.length === 1 ? "1 review" : `${reviews.length} reviews`;
+  return (
+    <main className="mx-auto w-full max-w-3xl px-5 py-6">
+      <header className="flex items-center justify-between gap-3">
+        <Logo />
+        <p className="text-sm text-muted">Admin</p>
+      </header>
+      <div className="mt-3">
+        <BackButton href="/admin/users" />
+      </div>
+      <section className="mt-6 rounded-3xl border border-line bg-card p-5">
+        <p className="text-xs font-medium tracking-[0.14em] text-muted uppercase">Staff view</p>
+        <h1 className="mt-2 font-serif text-4xl">{sellerName}</h1>
+        {email ? <p className="mt-2 text-sm text-muted">{email}</p> : null}
+        <p className="mt-1 text-sm text-muted">{username}{suspended ? " · Suspended" : ""}</p>
+        <p className="mt-3 text-sm leading-6 text-muted">
+          Customers see the shop, not this page. The shop lists live products, reviews, and likes. People can like a product without signing in.
+        </p>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <Link href={`${pagePath}?shop=1`} className="inline-flex h-10 items-center rounded-full bg-forest px-4 text-sm font-medium text-card">View shop</Link>
+          {sellerUserId ? (
+            <form action={enterSellerAccount}>
+              <input type="hidden" name="id" value={sellerUserId} />
+              <button className="inline-flex h-10 items-center rounded-full border border-line bg-white px-4 text-sm font-medium text-forest">Open account</button>
+            </form>
+          ) : null}
+        </div>
+      </section>
+      <section className="mt-8">
+        <h2 className="text-lg font-semibold">Listings</h2>
+        {products.length === 0 ? <p className="mt-3 text-muted">No listings.</p> : null}
+        <ul className="mt-3 space-y-3">
+          {products.map((product) => {
+            const live = isTwigLive(product);
+            return (
+              <li key={product.id} className="flex gap-3 rounded-3xl border border-line bg-card p-3">
+                <div className="relative size-16 shrink-0 overflow-hidden rounded-2xl bg-paper-deep">
+                  {product.images[0] ? (
+                    <Image src={product.images[0]} alt="" fill unoptimized={product.images[0].startsWith("/uploads/")} className="object-cover" sizes="64px" />
+                  ) : null}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="min-w-0 font-medium">{product.title.trim() || "Untitled"}</p>
+                    <span className="shrink-0 rounded-full bg-paper-deep px-2 py-0.5 text-xs text-muted">{listingState(product)}</span>
+                  </div>
+                  <p className="mt-1 text-sm text-muted">{listingPrice(product)}{product.demo ? " · Demo" : ""}</p>
+                  <div className="mt-2 flex gap-4 text-sm">
+                    <Link href={`/dashboard/products/${product.id}`} className="font-medium text-forest">Edit</Link>
+                    {live ? <Link href={`/${publicId}/${product.slug}`} className="font-medium text-forest">Open</Link> : null}
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+      <section className="mt-8">
+        <div className="flex items-end justify-between gap-3">
+          <h2 className="text-lg font-semibold">Reviews</h2>
+          {reviews.length > 0 && reviewAverage != null ? (
+            <p className="flex items-center gap-1.5 text-sm text-forest">
+              <Stars value={reviewAverage} />
+              <span className="font-medium text-ink">{reviewAverage.toFixed(1)}</span>
+            </p>
+          ) : (
+            <p className="text-sm text-muted">{reviewLabel}</p>
+          )}
+        </div>
+        {reviews.length === 0 ? <p className="mt-3 text-muted">No reviews yet.</p> : null}
+        <ul className="mt-3 space-y-3">
+          {reviews.map((review) => (
+            <li key={review.id} className="rounded-3xl border border-line bg-card p-4">
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-sm font-medium">{review.name}</p>
+                <Stars value={review.overall} />
+              </div>
+              {review.productTitle ? <p className="mt-1 text-sm text-muted">{review.productTitle}</p> : null}
+              {review.body ? <p className="mt-2 text-sm leading-6">{review.body}</p> : null}
+              <p className="mt-2 text-xs text-muted">{review.when}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </main>
+  );
+}
+
+function shopListing(product: PublicProduct, like: { count: number; liked: boolean } | undefined): ShopListing {
+  const cta = ctaCopy(product.cta);
+  return {
+    id: product.id,
+    slug: product.slug,
+    title: product.title,
+    priceLabel: listingPrice(product),
+    ctaLabel: product.cta === "buy" ? product.buttonLabel || cta.label : cta.label,
+    ctaHref: cta.href,
+    image: product.images[0] ?? "",
+    categoryKind: product.categoryKind || (product.cta === "buy" || product.cta === "file" ? "product" : "service"),
+    categoryGroup: product.categoryGroup,
+    category: product.category,
+    demo: product.demo,
+    likes: like?.count ?? 0,
+    liked: Boolean(like?.liked),
+  };
+}
+
+function shopReview(review: ReviewRecord, publicId: string, liveSlugs: Set<string>): ShopReview {
+  return {
+    id: review.id,
+    name: review.displayName,
+    overall: review.overall,
+    body: review.body,
+    when: formatDate(review.createdAt),
+    productTitle: review.productTitle,
+    productHref: review.productSlug && liveSlugs.has(review.productSlug) ? `/${publicId}/${review.productSlug}` : "",
+    images: review.images,
+  };
+}
+
+function listingState(product: Product) {
+  if (product.moderationStatus === "restricted") return "Restricted";
+  if (product.billingStatus === "paused") return "Paused";
+  if (product.status === "deactivated") return "Inactive";
+  if (product.status === "draft") return "Draft";
+  if (isTwigLive(product) && product.deactivatesAt) return "Ending";
+  if (isTwigLive(product)) return "Live";
+  return "Hidden";
 }
 
 function sellerLocation(locations: string[]) {
@@ -219,6 +576,6 @@ export async function generateMetadata({ params }: { params: Promise<{ username:
   if (!seller) return { title: "Seller" };
   return {
     title: seller.displayName,
-    description: `Twigs from ${seller.displayName}.`,
+    description: `Shop ${seller.displayName} on Twigigi.`,
   };
 }
