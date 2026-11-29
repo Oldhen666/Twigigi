@@ -268,13 +268,9 @@ function ShopPage({
   const mark = businesses.find((business) => business.logo)?.logo ?? "";
   return (
     <main className="mx-auto w-full max-w-5xl px-5 py-6">
-      <header className="flex items-center justify-between gap-3">
+      <header>
         <Logo />
-        <p className="text-sm text-muted">Shop</p>
       </header>
-      <div className="mt-3">
-        <BackButton href={preview && owner ? pagePath : ""} />
-      </div>
       {preview ? (
         <p className="mt-4 rounded-2xl border border-line bg-card px-4 py-3 text-sm">
           This is the shop customers see, including people who are not signed in.
