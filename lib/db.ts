@@ -1953,6 +1953,15 @@ export function listPublishedParams() {
   }));
 }
 
+export function listPublishedDemos() {
+  return many(
+    `SELECT p.*, u.username, u.public_id, u.display_name
+     FROM products p JOIN users u ON u.id = p.user_id
+     WHERE p.status = 'published' AND p.demo = 1
+     ORDER BY lower(u.public_id), p.slug`,
+  ).map(mapPublic);
+}
+
 export function slugTaken(userId: string, slug: string, exceptId?: string) {
   const row = exceptId
     ? one("SELECT id FROM products WHERE user_id = ? AND slug = ? AND id != ?", userId, slug, exceptId)
