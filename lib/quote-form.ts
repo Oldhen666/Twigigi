@@ -1,4 +1,4 @@
-import type { QuoteForm } from "@/lib/types";
+import type { QuoteForm, QuoteFormQuestion } from "@/lib/types";
 
 const MAX_LINES = 8;
 
@@ -55,7 +55,7 @@ function cleanItem(item: unknown, index: number) {
   };
 }
 
-function cleanQuestion(item: unknown, index: number) {
+function cleanQuestion(item: unknown, index: number): QuoteFormQuestion {
   const record = item && typeof item === "object" ? (item as Record<string, unknown>) : {};
   const choices = Array.isArray(record.choices)
     ? record.choices
@@ -67,11 +67,17 @@ function cleanQuestion(item: unknown, index: number) {
   const id = typeof record.id === "string" && record.id ? record.id.slice(0, 40) : `q-${index + 1}`;
   const label = typeof record.label === "string" ? record.label.trim().slice(0, 120) : "";
   const required = record.required === true;
-  if (record.answer === "date" || record.answer === "file") {
-    return { id, label, required, answer: record.answer, choices: [] };
+  const answer = questionAnswer(record.answer);
+  if (answer === "date" || answer === "file") {
+    return { id, label, required, answer, choices: [] };
   }
-  if ((record.answer === "checks" || record.answer === "choice") && choices.length > 0) {
-    return { id, label, required, answer: record.answer, choices };
+  if ((answer === "checks" || answer === "choice") && choices.length > 0) {
+    return { id, label, required, answer, choices };
   }
-  return { id, label, required, answer: "text" as const, choices: [] };
+  return { id, label, required, answer: "text", choices: [] };
+}
+
+function questionAnswer(value: unknown): QuoteFormQuestion["answer"] {
+  if (value === "checks" || value === "choice" || value === "date" || value === "file") return value;
+  return "text";
 }
