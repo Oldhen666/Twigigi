@@ -58,24 +58,66 @@ export function minutesOnDay(schedules: string[], weekday: string) {
   return lists.reduce((shared, list) => shared.filter((minute) => list.includes(minute))).sort((a, b) => a - b);
 }
 
-export function openMinutes(schedules: string[], year: number, month: number, day: number, now: CivilTime) {
+export const MAX_PICKUP_LEAD_HOURS = 24 * 14;
+
+export function pickupLeadHours(value: unknown) {
+  const hours = Math.floor(Number(value));
+  if (!Number.isFinite(hours) || hours <= 0) return 0;
+  return Math.min(hours, MAX_PICKUP_LEAD_HOURS);
+}
+
+export function readPickupLeadHours(raw: string) {
+  const text = raw.trim();
+  if (!text) return { hours: 0, error: "" };
+  if (!/^\d+$/.test(text)) return { hours: 0, error: "Enter whole hours, or leave it blank." };
+  const hours = Number(text);
+  if (hours > MAX_PICKUP_LEAD_HOURS) return { hours: 0, error: `Use ${MAX_PICKUP_LEAD_HOURS} hours or less.` };
+  return { hours, error: "" };
+}
+
+export function leadNotice(hours: number) {
+  const wait = pickupLeadHours(hours);
+  return wait > 0 ? `Order at least ${wait} hours ahead.` : "";
+}
+
+export function openMinutes(schedules: string[], year: number, month: number, day: number, now: CivilTime, leadHours = 0) {
   const key = civilKey({ year, month, day });
   const today = civilKey(now);
   const last = civilKey(addCivilDays(now, PICKUP_HORIZON_DAYS));
   if (key < today || key > last) return [];
   const minutes = minutesOnDay(schedules, weekdayName(year, month, day));
-  if (key !== today) return minutes;
-  return minutes.filter((minute) => minute > now.minutes);
+  const wait = pickupLeadHours(leadHours);
+  if (wait <= 0) {
+    if (key !== today) return minutes;
+    return minutes.filter((minute) => minute > now.minutes);
+  }
+  const earliest = addCivilMinutes(now, wait * 60);
+  const earliestKey = civilKey(earliest);
+  if (key < earliestKey) return [];
+  if (key > earliestKey) return minutes;
+  return minutes.filter((minute) => minute > earliest.minutes);
 }
 
-export function pickupChoiceProblem(schedules: string[], choice: string, now = new Date()) {
+export function pickupChoiceProblem(schedules: string[], choice: string, now = new Date(), leadHours = 0) {
   if (schedules.length === 0 || schedules.some((schedule) => pickupWindows(schedule).length === 0)) {
     return "The seller has not set pickup days.";
   }
   const parsed = parsePickupChoice(choice);
   if (!parsed) return "Choose a pickup time.";
-  const allowed = openMinutes(schedules, parsed.year, parsed.month, parsed.day, edmontonNow(now));
-  if (!allowed.includes(parsed.minutes)) return "Choose a time the seller offered.";
+  const current = edmontonNow(now);
+  const allowed = openMinutes(schedules, parsed.year, parsed.month, parsed.day, current, leadHours);
+  if (!allowed.includes(parsed.minutes)) {
+    const wait = pickupLeadHours(leadHours);
+    if (wait > 0) {
+      const earliest = addCivilMinutes(current, wait * 60);
+      const parsedKey = civilKey(parsed);
+      const earliestKey = civilKey(earliest);
+      if (parsedKey < earliestKey || (parsedKey === earliestKey && parsed.minutes <= earliest.minutes)) {
+        return `Choose a time at least ${wait} hours ahead.`;
+      }
+    }
+    return "Choose a time the seller offered.";
+  }
   return null;
 }
 
@@ -182,6 +224,12 @@ export function edmontonNow(now = new Date()): CivilTime {
 export function addCivilDays(civil: { year: number; month: number; day: number }, days: number) {
   const date = new Date(Date.UTC(civil.year, civil.month - 1, civil.day + days));
   return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
+}
+
+function addCivilMinutes(civil: CivilTime, minutes: number): CivilTime {
+  const total = civil.minutes + Math.max(0, minutes);
+  const date = addCivilDays(civil, Math.floor(total / (24 * 60)));
+  return { ...date, minutes: total % (24 * 60) };
 }
 
 export function monthCells(year: number, month: number) {

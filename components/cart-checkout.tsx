@@ -129,6 +129,7 @@ export function CartCheckout({
 
   const methodKey = payMethods.join("|");
   const pickupSchedules = available.map((row) => row.product?.fulfillments.find((item) => item.id === "pickup")?.schedule ?? "");
+  const pickupLeadHours = available.reduce((max, row) => Math.max(max, row.product?.fulfillments.find((item) => item.id === "pickup")?.leadHours ?? 0), 0);
   const pickupSummaries = available.map((row) => row.product?.fulfillments.find((item) => item.id === "pickup")?.times ?? []);
   const pickupSummary = pickupSummaries.every((list) => list.join("|") === (pickupSummaries[0]?.join("|") ?? "")) ? pickupSummaries[0] ?? [] : [];
   useEffect(() => {
@@ -282,6 +283,7 @@ export function CartCheckout({
                     selectedTime={activePickup}
                     onTime={setPickupTime}
                     error={state.fieldErrors?.pickupTime}
+                    leadHours={pickupLeadHours}
                   />
                 ) : null}
               </label>

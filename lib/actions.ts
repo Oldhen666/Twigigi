@@ -180,7 +180,7 @@ import {
   updateQuoteStatus,
   saveQuoteOffer,
 } from "@/lib/db";
-import { formatPickupChoice, pickupChoiceProblem } from "@/lib/pickup";
+import { formatPickupChoice, pickupChoiceProblem, readPickupLeadHours } from "@/lib/pickup";
 import {
   appUrl,
   formatMoney,
@@ -778,6 +778,9 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
     personalization = legacyUploadPersonalization();
   }
 
+  const lead = readPickupLeadHours(text(formData, "pickupLeadHours"));
+  if (lead.error) errors.pickupLeadHours = lead.error;
+
   if (cta === "quote" && text(formData, "profileSkipped") !== "1") {
     const logo = formData.get("businessLogo");
     if (logo instanceof File && logo.size > 0) {
@@ -888,6 +891,7 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
     pickupEnabled,
     pickupNote: text(formData, "pickupNote").trim().slice(0, 400),
     pickupTime: text(formData, "pickupTime").trim().slice(0, 480),
+    pickupLeadHours: lead.hours,
     deliveryEnabled,
     deliveryRadiusKm: deliveryEnabled && typeof deliveryRadius === "number" ? deliveryRadius : null,
     deliveryFeeCents: deliveryEnabled && typeof deliveryFee === "number" ? deliveryFee : null,
@@ -1548,14 +1552,14 @@ const personSchema = {
   phone: z.string().trim().min(7, "Enter a phone number.").max(30),
 };
 
-function chosenOrderDetails(formData: FormData, fulfillment: string, methods: string[], schedules: string[], askPayment = true):
+function chosenOrderDetails(formData: FormData, fulfillment: string, methods: string[], schedules: string[], askPayment = true, leadHours = 0):
   { ok: false; fieldErrors: Record<string, string> } | { ok: true; payment: string; pickupWindow: string } {
   const payment = text(formData, "paymentMethod");
   if (askPayment && methods.length > 0 && !methods.includes(payment)) {
     return { ok: false, fieldErrors: { paymentMethod: "Choose how you will pay." } };
   }
   if (fulfillment === "pickup") {
-    const problem = pickupChoiceProblem(schedules, text(formData, "pickupTime"));
+    const problem = pickupChoiceProblem(schedules, text(formData, "pickupTime"), new Date(), leadHours);
     if (problem) return { ok: false, fieldErrors: { pickupTime: problem } };
   }
   return {
@@ -1653,7 +1657,8 @@ export async function placeOrder(_prev: FormState, formData: FormData): Promise<
   const payMethods = digital ? digitalMethods : methodsForFulfillment(product.paymentMethods, payFulfillment);
   if (!digital && payMethods.length === 0) return { error: "This seller has not added a way to pay." };
   const schedules = parsed.data.fulfillment === "pickup" ? [product.pickupTime] : [];
-  const choice = chosenOrderDetails(formData, parsed.data.fulfillment, payMethods, schedules, true);
+  const leadHours = parsed.data.fulfillment === "pickup" ? product.pickupLeadHours : 0;
+  const choice = chosenOrderDetails(formData, parsed.data.fulfillment, payMethods, schedules, true, leadHours);
   if (!choice.ok) return { fieldErrors: choice.fieldErrors };
   if (!digital && isCashMethod(choice.payment) && parsed.data.fulfillment !== "pickup") {
     return { fieldErrors: { paymentMethod: "Cash is only for local pickup." } };
@@ -2060,7 +2065,8 @@ export async function placeCartOrder(_prev: FormState, formData: FormData): Prom
     return { fieldErrors: { address: "Enter an address for delivery or shipping." } };
   }
   const schedules = fulfillment === "pickup" ? prepared.map((line) => line.product.pickupTime) : [];
-  const choice = chosenOrderDetails(formData, fulfillment, sharedMethods, schedules, true);
+  const leadHours = fulfillment === "pickup" ? prepared.reduce((max, line) => Math.max(max, line.product.pickupLeadHours), 0) : 0;
+  const choice = chosenOrderDetails(formData, fulfillment, sharedMethods, schedules, true, leadHours);
   if (!choice.ok) return { fieldErrors: choice.fieldErrors };
   if (isCashMethod(choice.payment) && fulfillment !== "pickup") {
     return { fieldErrors: { paymentMethod: "Cash is only for local pickup." } };
@@ -2289,6 +2295,7 @@ export async function requestQuote(_prev: FormState, formData: FormData): Promis
     });
     if (quoteForm.items.length > 0 && quoteForm.askQuantity) quantity = itemQuantities.reduce((sum, amount) => sum + amount, 0) || 1;
     for (const question of quoteForm.questions) {
+      if (question.answer === "file") continue;
       if (question.answer === "checks") {
         const picked = [
           ...new Set(
@@ -2303,6 +2310,20 @@ export async function requestQuote(_prev: FormState, formData: FormData): Promis
         else if (picked.length > 0) lines.push(`${question.label}: ${picked.join(", ")}`);
         continue;
       }
+      if (question.answer === "choice") {
+        const picked = text(formData, `question_${question.id}`).trim().slice(0, 80);
+        if (!question.choices.includes(picked)) {
+          if (question.required) questionErrors[question.id] = "Choose one.";
+        } else lines.push(`${question.label}: ${picked}`);
+        continue;
+      }
+      if (question.answer === "date") {
+        const picked = text(formData, `question_${question.id}`).trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(picked)) {
+          if (question.required) questionErrors[question.id] = "Choose a date.";
+        } else lines.push(`${question.label}: ${picked}`);
+        continue;
+      }
       const answer = text(formData, `question_${question.id}`).trim().slice(0, 1000);
       if (question.required && answer.length < 1) questionErrors[question.id] = "This answer is required.";
       else if (answer) lines.push(`${question.label}: ${answer}`);
@@ -2311,10 +2332,11 @@ export async function requestQuote(_prev: FormState, formData: FormData): Promis
     const projectDetails = text(formData, "projectDetails").trim().slice(0, 2000);
     if (projectDetails) lines.push(projectDetails);
   }
-  if (Object.keys(questionErrors).length > 0) return { fieldErrors: questionErrors };
-
   const uploads = formData.getAll("documents").filter((item): item is File => item instanceof File && item.size > 0);
-  if (uploads.length > 4) return { fieldErrors: { documents: "Upload up to 4 files." } };
+  const fileQuestion = quoteForm?.questions.find((question) => question.answer === "file");
+  if (fileQuestion?.required && uploads.length < 1) questionErrors[fileQuestion.id] = "Upload a file.";
+  if (uploads.length > 4) questionErrors.documents = "Upload up to 4 files.";
+  if (Object.keys(questionErrors).length > 0) return { fieldErrors: questionErrors };
   let documents: { path: string; name: string }[] = [];
   try {
     documents = await saveQuoteDocuments(uploads);
@@ -2686,9 +2708,16 @@ export async function requestAnotherPickup(_prev: FormState, formData: FormData)
   if (user && user.id === order.sellerId && user.email.toLowerCase() !== order.email.toLowerCase()) return { next: back };
   const pickupWindow = text(formData, "pickupTime").trim().slice(0, 16);
   const productIds = [...new Set((order.lines.length > 0 ? order.lines.map((line) => line.productId) : [order.productId]).filter(Boolean))];
-  const schedules = productIds.map((productId) => getProductById(productId)?.pickupTime ?? "");
-  const problem = pickupChoiceProblem(schedules, pickupWindow);
-  if (problem) return { error: problem === "The seller has not set pickup days." ? "The seller has not set pickup days." : "Choose one of the available pickup times." };
+  const pickupProducts = productIds.map((productId) => getProductById(productId));
+  const schedules = pickupProducts.map((item) => item?.pickupTime ?? "");
+  const leadHours = pickupProducts.reduce((max, item) => Math.max(max, item?.pickupLeadHours ?? 0), 0);
+  const problem = pickupChoiceProblem(schedules, pickupWindow, new Date(), leadHours);
+  if (problem) {
+    const error = problem === "The seller has not set pickup days." || problem.startsWith("Choose a time at least")
+      ? problem
+      : "Choose one of the available pickup times.";
+    return { error };
+  }
   if (!requestAnotherPickupTime(id, pickupWindow)) return { error: "That time could not be sent." };
   const note = text(formData, "note").trim().slice(0, 500);
   if (note) addPickupMessage(id, "buyer", note);

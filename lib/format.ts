@@ -322,6 +322,7 @@ export type FulfillmentOption = {
   location?: string;
   times?: string[];
   schedule?: string;
+  leadHours?: number;
 };
 
 export function pickupTimes(value: string) {
@@ -366,6 +367,7 @@ export function fulfillmentOptions(product: Pick<
   | "pickupEnabled"
   | "pickupNote"
   | "pickupTime"
+  | "pickupLeadHours"
   | "cta"
   | "deliveryEnabled"
   | "deliveryRadiusKm"
@@ -387,11 +389,12 @@ export function fulfillmentOptions(product: Pick<
       label: "Local pickup",
       detail: quote
         ? "Customer picks it up"
-        : pickupDetail(product.pickupNote, product.pickupTime),
+        : [product.pickupLeadHours > 0 ? `Order at least ${product.pickupLeadHours} hours ahead.` : "", pickupDetail(product.pickupNote, product.pickupTime)].filter(Boolean).join(" · "),
       feeCents: 0,
       location: quote ? "" : product.pickupNote.trim(),
       times: quote ? [] : pickupTimes(product.pickupTime),
       schedule: quote ? "" : product.pickupTime,
+      leadHours: quote ? 0 : product.pickupLeadHours,
     });
   }
   if (product.deliveryEnabled) {

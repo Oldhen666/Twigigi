@@ -105,7 +105,9 @@ async function OrderView({
   const pickupConfirmed = Boolean(order.pickupConfirmedAt) || readyForPickup;
   const awaitingBuyerPickup = cashPickup && !canceled && !readyForPickup && !order.pickupConfirmedAt && order.pickupProposedBy === "seller";
   const scheduleIds = [...new Set((order.lines.length > 0 ? order.lines.map((line) => line.productId) : [order.productId]).filter(Boolean))];
-  const buyerSchedules = scheduleIds.map((productId) => (productId === product?.id ? product?.pickupTime : getProductById(productId)?.pickupTime) ?? "");
+  const buyerProducts = scheduleIds.map((productId) => (productId === product?.id ? product : getProductById(productId)));
+  const buyerSchedules = buyerProducts.map((item) => item?.pickupTime ?? "");
+  const buyerLeadHours = buyerProducts.reduce((max, item) => Math.max(max, item?.pickupLeadHours ?? 0), 0);
   const buyerScheduleLists = buyerSchedules.map((schedule) => pickupTimes(schedule));
   const buyerPickupSummary = buyerScheduleLists.every((list) => list.join("|") === (buyerScheduleLists[0]?.join("|") ?? "")) ? buyerScheduleLists[0] ?? [] : [];
   const currentStep = placement?.steps.find((step) => step.state === "current");
@@ -230,6 +232,7 @@ async function OrderView({
                   notes={order.pickupMessages}
                   schedules={buyerSchedules}
                   summary={buyerPickupSummary}
+                  leadHours={buyerLeadHours}
                 />
               ) : null}
             </section>
@@ -553,6 +556,7 @@ function BuyerPickupAgreement({
   notes,
   schedules,
   summary,
+  leadHours = 0,
 }: {
   orderId: string;
   options: string[];
@@ -564,6 +568,7 @@ function BuyerPickupAgreement({
   notes: { by: "buyer" | "seller"; body: string; createdAt: string }[];
   schedules: string[];
   summary: string[];
+  leadHours?: number;
 }) {
   const choosing = !confirmed && !ready && proposedBy === "seller";
   return (
@@ -594,7 +599,7 @@ function BuyerPickupAgreement({
           <summary className="cursor-pointer font-medium">Another time</summary>
           <ReloadForm action={requestAnotherPickup} className="mt-3 space-y-2">
             <input type="hidden" name="id" value={orderId} />
-            <AnotherPickupTime schedules={schedules} summary={summary} />
+            <AnotherPickupTime schedules={schedules} summary={summary} leadHours={leadHours} />
             <button className={`${buttonClass} w-full`}>Send this time</button>
           </ReloadForm>
         </details>

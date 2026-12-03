@@ -179,11 +179,33 @@ export function listingPrice(product: {
   cta: string;
   priceCents: number | null;
   currency: string;
+  samePrice?: boolean;
+  variants?: { priceCents: number; available?: boolean }[];
   quotePriceMode?: string;
   quotePriceMaxCents?: number | null;
   quotePriceUnit?: string;
   quotePriceUnitCustom?: string;
 }) {
   if (product.cta === "quote") return quotePriceLabel(quotePriceFromProduct(product));
+  const range = buyPriceRange(product);
+  if (range) return range;
   return product.priceCents != null ? formatMoney(product.priceCents, product.currency) : "Pricing on request";
+}
+
+function buyPriceRange(product: {
+  currency: string;
+  samePrice?: boolean;
+  variants?: { priceCents: number; available?: boolean }[];
+}) {
+  if (product.samePrice !== false) return "";
+  const prices = (product.variants ?? [])
+    .filter((item) => item.available !== false && Number.isInteger(item.priceCents) && item.priceCents > 0)
+    .map((item) => item.priceCents);
+  if (prices.length === 0) return "";
+  const min = Math.min(...prices);
+  const max = Math.max(...prices);
+  if (min === max) return "";
+  const high = formatMoney(max, product.currency);
+  const code = high.endsWith(" USD") ? " USD" : " CAD";
+  return `${formatMoney(min, product.currency).slice(0, -code.length)}–${high}`;
 }

@@ -64,11 +64,14 @@ function cleanQuestion(item: unknown, index: number) {
         .filter(Boolean)
         .slice(0, 12)
     : [];
-  return {
-    id: typeof record.id === "string" && record.id ? record.id.slice(0, 40) : `q-${index + 1}`,
-    label: typeof record.label === "string" ? record.label.trim().slice(0, 120) : "",
-    required: record.required === true,
-    answer: record.answer === "checks" && choices.length > 0 ? "checks" as const : "text" as const,
-    choices: record.answer === "checks" ? choices : [],
-  };
+  const id = typeof record.id === "string" && record.id ? record.id.slice(0, 40) : `q-${index + 1}`;
+  const label = typeof record.label === "string" ? record.label.trim().slice(0, 120) : "";
+  const required = record.required === true;
+  if (record.answer === "date" || record.answer === "file") {
+    return { id, label, required, answer: record.answer, choices: [] };
+  }
+  if ((record.answer === "checks" || record.answer === "choice") && choices.length > 0) {
+    return { id, label, required, answer: record.answer, choices };
+  }
+  return { id, label, required, answer: "text" as const, choices: [] };
 }

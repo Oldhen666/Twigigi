@@ -19,7 +19,7 @@ import {
 } from "@/lib/ledger";
 import { MARKETPLACE_GMV_SQL, PLATFORM_REVENUE_SQL, SELLER_SALES_SQL, paymentFlowOf } from "@/lib/order-money";
 import { isCashMethod } from "@/lib/payments";
-import { listingPickupPlace, parsePickupChoice, parsePickupMessages, parsePickupOptions } from "@/lib/pickup";
+import { listingPickupPlace, parsePickupChoice, parsePickupMessages, parsePickupOptions, pickupLeadHours } from "@/lib/pickup";
 import { fulfillmentDone, orderCanComplete, paymentNeedsConfirm } from "@/lib/order-flow";
 import { readStoredFileLinks } from "@/lib/files";
 import { parseQuoteForm } from "@/lib/quote-form";
@@ -77,7 +77,7 @@ import {
   type PlanCommit,
 } from "@/lib/digital-store";
 import type { DigitalSubscription } from "@/lib/digital-plans";
-import { readStoredOptions, readStoredVariants } from "@/lib/variants";
+import { optionCombinations, readStoredOptions, readStoredVariants, variantKey } from "@/lib/variants";
 import {
   PROTECTION_DAYS,
   type Cta,
@@ -292,6 +292,7 @@ function ensureColumns(database: DatabaseSync) {
   add("products", "require_email", "require_email INTEGER NOT NULL DEFAULT 1");
   add("products", "require_phone", "require_phone INTEGER NOT NULL DEFAULT 1");
   add("products", "pickup_time", "pickup_time TEXT NOT NULL DEFAULT ''");
+  add("products", "pickup_lead_hours", "pickup_lead_hours INTEGER NOT NULL DEFAULT 0");
   add("products", "onsite_enabled", "onsite_enabled INTEGER NOT NULL DEFAULT 0");
   add("products", "remote_enabled", "remote_enabled INTEGER NOT NULL DEFAULT 0");
   add("products", "at_location_enabled", "at_location_enabled INTEGER NOT NULL DEFAULT 0");
@@ -1022,6 +1023,7 @@ function mapProduct(row: Row): Product {
     pickupEnabled: num(row.pickup_enabled) === 1,
     pickupNote: str(row.pickup_note),
     pickupTime: str(row.pickup_time),
+    pickupLeadHours: pickupLeadHours(row.pickup_lead_hours),
     deliveryEnabled: num(row.delivery_enabled) === 1,
     deliveryRadiusKm: nullableNum(row.delivery_radius_km),
     deliveryFeeCents: nullableNum(row.delivery_fee_cents),
@@ -2184,6 +2186,7 @@ export function insertProduct(id: string, userId: string, input: ProductInput) {
   );
   db.prepare("UPDATE products SET auto_renew = 0 WHERE id = ?").run(id);
   writeQuotePrice(id, null, input);
+  writePickupLead(id, null, input.pickupLeadHours);
 }
 
 export function updateProduct(id: string, userId: string, input: ProductInput) {
@@ -2272,8 +2275,18 @@ export function updateProduct(id: string, userId: string, input: ProductInput) {
       userId,
     );
     writeQuotePrice(id, userId, input);
+    writePickupLead(id, userId, input.pickupLeadHours);
   }
   return result.changes > 0;
+}
+
+function writePickupLead(id: string, userId: string | null, hours: number) {
+  const lead = pickupLeadHours(hours);
+  if (userId) {
+    db.prepare("UPDATE products SET pickup_lead_hours = ? WHERE id = ? AND user_id = ?").run(lead, id, userId);
+    return;
+  }
+  db.prepare("UPDATE products SET pickup_lead_hours = ? WHERE id = ?").run(lead, id);
 }
 
 export function setDeactivatesAt(id: string, userId: string, at: string | null) {
@@ -5450,6 +5463,116 @@ function ensureAvaDesk() {
   );
 }
 
+function ensureBalloonGarlandDemo() {
+  if (!one("SELECT id FROM users WHERE id = 'usr_ava'")) return;
+  const now = "2026-10-26T15:00:00.000Z";
+  const description = [
+    "Order at least 48 hours ahead.",
+    "",
+    "A ready-to-hang balloon garland for local pickup. Choose a size, then tap a color.",
+    "",
+    "Small is about 4 feet ($75). Medium is about 6 feet ($100). Large is about 8 feet ($125).",
+    "",
+    "Pay with Interac e-Transfer. The money goes straight to the seller.",
+  ].join("\n");
+  const images = JSON.stringify(["/seed/garland-1.jpg"]);
+  const options = [
+    { name: "Size", values: ["Small", "Medium", "Large"] },
+    { name: "Color", values: ["Blush", "Sage", "Cream", "Gold", "Navy"] },
+  ];
+  const sizePrice: Record<string, number> = { Small: 7500, Medium: 10000, Large: 12500 };
+  const variants = optionCombinations(options).map((values) => ({
+    key: variantKey(values),
+    priceCents: sizePrice[values[0]] ?? 7500,
+    available: true,
+    sku: "",
+  }));
+  const optionsJson = JSON.stringify(options);
+  const variantsJson = JSON.stringify(variants);
+  const methods = JSON.stringify(["interac"]);
+  const pickupNote = "Pickup in southwest Edmonton. The street address stays private until the order is confirmed.";
+  const pickup = "Weekdays, between 4:00 PM and 7:00 PM | Weekends, anytime (8am - 8pm)";
+  if (!one("SELECT id FROM products WHERE id = 'prd_garland'") && !one("SELECT id FROM products WHERE user_id = 'usr_ava' AND lower(slug) = 'balloon-garland'")) {
+    db.prepare(
+      `INSERT INTO products (
+        id, user_id, slug, title, description, price_cents, currency, location,
+        pickup_enabled, pickup_note, pickup_time, cta, contact_email,
+        status, images_json, button_label, has_options, same_price, options_json, variants_json,
+        payment_methods, interac_email, interac_question, interac_password,
+        category_kind, category_group, category,
+        require_name, require_email, require_phone, seller_contact_mode, seller_contact,
+        demo, billing_status, auto_renew, created_at, updated_at
+      ) VALUES (
+        'prd_garland', 'usr_ava', 'balloon-garland', 'Grab & Go balloon garland', ?, 7500, 'CAD', 'Edmonton, Alberta',
+        1, ?, ?, 'buy', 'ava@twigigi.demo',
+        'published', ?, 'Buy now', 1, 0, ?, ?,
+        ?, 'ava@twigigi.demo', 'What city is pickup in?', 'Edmonton',
+        'product', 'handmade-custom', 'handmade-crafts',
+        1, 1, 1, 'email', 'ava@twigigi.demo',
+        1, 'legacy_review', 0, ?, ?
+      )`,
+    ).run(description, pickupNote, pickup, images, optionsJson, variantsJson, methods, now, now);
+  }
+  db.prepare(
+    `UPDATE products SET
+      slug = 'balloon-garland',
+      title = 'Grab & Go balloon garland',
+      description = ?,
+      price_cents = 7500,
+      currency = 'CAD',
+      location = 'Edmonton, Alberta',
+      pickup_enabled = 1,
+      pickup_note = ?,
+      pickup_time = ?,
+      pickup_lead_hours = 48,
+      delivery_enabled = 0,
+      shipping_enabled = 0,
+      shipping_fee_cents = NULL,
+      shipping_note = '',
+      onsite_enabled = 0,
+      remote_enabled = 0,
+      at_location_enabled = 0,
+      cta = 'buy',
+      contact_email = 'ava@twigigi.demo',
+      status = 'published',
+      images_json = ?,
+      button_label = 'Buy now',
+      has_options = 1,
+      same_price = 0,
+      options_json = ?,
+      variants_json = ?,
+      payment_methods = ?,
+      interac_email = 'ava@twigigi.demo',
+      interac_question = 'What city is pickup in?',
+      interac_password = 'Edmonton',
+      category_kind = 'product',
+      category_group = 'handmade-custom',
+      category = 'handmade-crafts',
+      require_name = 1,
+      require_email = 1,
+      require_phone = 1,
+      seller_contact_mode = 'email',
+      seller_contact = 'ava@twigigi.demo',
+      custom_product = 0,
+      buyer_upload = 0,
+      personalization_json = '',
+      demo = 1,
+      fee_exempt = 0,
+      billing_status = 'legacy_review',
+      auto_renew = 0
+     WHERE id = 'prd_garland' AND user_id = 'usr_ava'`,
+  ).run(description, pickupNote, pickup, images, optionsJson, variantsJson, methods);
+  const ava = one("SELECT public_id FROM users WHERE id = 'usr_ava'");
+  const publicId = str(ava?.public_id).toLowerCase();
+  if (!publicId) return;
+  try {
+    updateTag(`seller:${publicId}`);
+    updateTag(`product:${publicId}:balloon-garland`);
+  } catch {
+    // Cache tags are not ready while the database module is loading.
+  }
+}
+
 function ensureMobileHomeDemo() {
   if (!one("SELECT id FROM users WHERE id = 'usr_ava'")) return;
   const now = "2026-10-24T15:00:00.000Z";
@@ -5539,8 +5662,106 @@ function ensureMobileHomeDemo() {
   }
 }
 
+function ensureCustomStylingDemo() {
+  if (!one("SELECT id FROM users WHERE id = 'usr_ava'")) return;
+  const now = "2026-10-28T15:00:00.000Z";
+  const description = [
+    "Custom balloon styling for an event in Edmonton. Share the date, the venue, and the look you want.",
+    "",
+    "The seller replies to confirm the date and the deposit. Sending this request does not reserve the date.",
+  ].join("\n");
+  const images = JSON.stringify(["/seed/styling-1.jpg"]);
+  const form = JSON.stringify({
+    askName: true,
+    askPhone: true,
+    askCompany: false,
+    askAddress: false,
+    askQuantity: false,
+    items: [],
+    questions: [
+      { id: "date", label: "Event date", required: true, answer: "date", choices: [] },
+      { id: "type", label: "Event type", required: true, answer: "choice", choices: ["Birthday", "Wedding", "Baby shower", "Corporate event", "Other"] },
+      { id: "venue", label: "Venue", required: true, answer: "text", choices: [] },
+      { id: "needs", label: "What do you need?", required: true, answer: "checks", choices: ["Balloon garland", "Balloon arch", "Backdrop", "Centerpieces", "Welcome sign", "Ceiling install"] },
+      { id: "theme", label: "Color or theme", required: true, answer: "text", choices: [] },
+      { id: "photos", label: "Reference photos", required: false, answer: "file", choices: [] },
+      { id: "budget", label: "Budget", required: true, answer: "choice", choices: ["$250–$400", "$400–$700", "$700–$1,200", "$1,200 and up"] },
+    ],
+    terms: "The seller will reply to confirm the date and the deposit. This request does not reserve the date.",
+  });
+  if (!one("SELECT id FROM products WHERE id = 'prd_styling'") && !one("SELECT id FROM products WHERE user_id = 'usr_ava' AND lower(slug) = 'custom-styling'")) {
+    db.prepare(
+      `INSERT INTO products (
+        id, user_id, slug, title, description, price_cents, currency, location,
+        onsite_enabled, cta, contact_email, contact_phone,
+        status, images_json, button_label, quote_form_json,
+        category_kind, category_group, category,
+        require_name, require_email, require_phone, seller_contact_mode, seller_contact,
+        demo, quote_fee_exempt, billing_status, auto_renew, created_at, updated_at
+      ) VALUES (
+        'prd_styling', 'usr_ava', 'custom-styling', 'Custom event styling', ?, NULL, 'CAD', 'Edmonton, Alberta',
+        1, 'quote', 'ava@twigigi.demo', '780-555-0148',
+        'published', ?, 'Request a Quote', ?,
+        'service', 'events-entertainment', 'decoration',
+        1, 1, 1, 'email', 'ava@twigigi.demo',
+        1, 1, 'legacy_review', 0, ?, ?
+      )`,
+    ).run(description, images, form, now, now);
+  }
+  db.prepare(
+    `UPDATE products SET
+      slug = 'custom-styling',
+      title = 'Custom event styling',
+      description = ?,
+      price_cents = NULL,
+      currency = 'CAD',
+      location = 'Edmonton, Alberta',
+      pickup_enabled = 0,
+      delivery_enabled = 0,
+      shipping_enabled = 0,
+      onsite_enabled = 1,
+      remote_enabled = 0,
+      at_location_enabled = 0,
+      cta = 'quote',
+      contact_email = 'ava@twigigi.demo',
+      contact_phone = '780-555-0148',
+      status = 'published',
+      images_json = ?,
+      button_label = 'Request a Quote',
+      quote_form_json = ?,
+      category_kind = 'service',
+      category_group = 'events-entertainment',
+      category = 'decoration',
+      payment_methods = '[]',
+      require_name = 1,
+      require_email = 1,
+      require_phone = 1,
+      seller_contact_mode = 'email',
+      seller_contact = 'ava@twigigi.demo',
+      quote_price_mode = 'custom',
+      quote_price_max_cents = NULL,
+      quote_price_unit = '',
+      quote_price_unit_custom = '',
+      demo = 1,
+      fee_exempt = 0,
+      quote_fee_exempt = 1,
+      billing_status = 'legacy_review',
+      auto_renew = 0
+     WHERE id = 'prd_styling' AND user_id = 'usr_ava'`,
+  ).run(description, images, form);
+  const ava = one("SELECT public_id FROM users WHERE id = 'usr_ava'");
+  const publicId = str(ava?.public_id).toLowerCase();
+  if (!publicId) return;
+  try {
+    updateTag(`seller:${publicId}`);
+    updateTag(`product:${publicId}:custom-styling`);
+  } catch {
+    // Cache tags are not ready while the database module is loading.
+  }
+}
+
 function ensureCurrentDemoTwigs() {
-  const ids = ["prd_cedar", "prd_bench", "prd_wreath", "prd_plan", "prd_tee", "prd_desk", "prd_mobile"];
+  const ids = ["prd_cedar", "prd_bench", "prd_wreath", "prd_plan", "prd_tee", "prd_desk", "prd_mobile", "prd_garland", "prd_styling"];
   const mark = db.prepare("UPDATE products SET demo = 1 WHERE id = ? AND user_id = 'usr_ava'");
   for (const id of ids) mark.run(id);
   db.prepare(
@@ -5682,7 +5903,9 @@ ensureDemoCategories();
 ensureAvaDemoDetails();
 ensureAvaTee();
 ensureAvaDesk();
+ensureBalloonGarlandDemo();
 ensureMobileHomeDemo();
+ensureCustomStylingDemo();
 ensureCurrentDemoTwigs();
 ensurePublicIds();
 voidWaivedOpenFees();

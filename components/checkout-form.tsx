@@ -179,16 +179,18 @@ export function CheckoutForm({
       {config ? <p className="text-sm text-muted">{step === "details" ? "Options and quantity" : step === "personal" ? "Personalization" : step === "delivery" ? "Delivery" : "Review and pay"}</p> : null}
 
       <div className={config && step !== "details" ? "hidden space-y-4" : "space-y-4"}>
-      {(mode !== "buy" && mode !== "file") || requireName ? (
+      {mode !== "quote" && ((mode !== "buy" && mode !== "file") || requireName) ? (
         <Field label="Name" name="name" required error={fieldErrors?.name}>
           <input name="name" autoComplete="name" aria-required="true" defaultValue={defaultName} className={inputClass} />
         </Field>
       ) : null}
+      {mode === "quote" ? null : (
       <Field label="Email" name="email" required error={fieldErrors?.email}>
         <input name="email" type="email" autoComplete="email" aria-required="true" defaultValue={defaultEmail} className={inputClass} />
         {mode === "file" ? <span className="mt-1 block text-sm font-normal text-muted">This email receives the file link and password.</span> : null}
       </Field>
-      {(mode !== "buy" && mode !== "file") || requirePhone ? (
+      )}
+      {mode !== "quote" && ((mode !== "buy" && mode !== "file") || requirePhone) ? (
         <Field label="Phone" name="phone" required error={fieldErrors?.phone}>
           <input name="phone" type="tel" autoComplete="tel" aria-required="true" className={inputClass} />
         </Field>
@@ -296,6 +298,7 @@ export function CheckoutForm({
                     selectedTime={pickupTime}
                     onTime={setPickupTime}
                     error={fieldErrors?.pickupTime}
+                    leadHours={option.leadHours ?? 0}
                   />
                 ) : null}
               </label>
@@ -377,29 +380,59 @@ export function CheckoutForm({
               ))}
             </div>
           ) : null}
-          {quoteForm.questions.map((question) =>
-            question.answer === "checks" ? (
-              <fieldset key={question.id}>
-                <legend className={labelClass}>
-                  {question.label}
-                  {question.required ? <span className="text-danger"> *</span> : null}
-                </legend>
-                <div className="space-y-2">
-                  {question.choices.map((choice) => (
-                    <label key={`${question.id}-${choice}`} className="flex items-center gap-2 text-sm">
-                      <input type="checkbox" name={`question_${question.id}`} value={choice} className="h-5 w-5 accent-forest" />
-                      {choice}
-                    </label>
-                  ))}
-                </div>
-                {fieldErrors?.[question.id] ? <p className="mt-1 text-sm text-danger">{fieldErrors[question.id]}</p> : null}
-              </fieldset>
-            ) : (
+          {quoteForm.questions.map((question) => {
+            if (question.answer === "file") {
+              return <DocumentUpload key={question.id} label={question.label} required={question.required} error={fieldErrors?.[question.id] || fieldErrors?.documents} />;
+            }
+            if (question.answer === "checks" || question.answer === "choice") {
+              const single = question.answer === "choice";
+              return (
+                <fieldset key={question.id}>
+                  <legend className={labelClass}>
+                    {question.label}
+                    {question.required ? <span className="text-danger"> *</span> : null}
+                  </legend>
+                  <div className="space-y-2">
+                    {question.choices.map((choice) => (
+                      <label key={`${question.id}-${choice}`} className="flex items-center gap-2 text-sm">
+                        <input type={single ? "radio" : "checkbox"} name={`question_${question.id}`} value={choice} className="h-5 w-5 accent-forest" />
+                        {choice}
+                      </label>
+                    ))}
+                  </div>
+                  {fieldErrors?.[question.id] ? <p className="mt-1 text-sm text-danger">{fieldErrors[question.id]}</p> : null}
+                </fieldset>
+              );
+            }
+            if (question.answer === "date") {
+              return (
+                <Field key={question.id} label={question.label} name={question.id} required={question.required} error={fieldErrors?.[question.id]}>
+                  <input name={`question_${question.id}`} type="date" aria-required={question.required || undefined} className={inputClass} />
+                </Field>
+              );
+            }
+            return (
               <Field key={question.id} label={question.label} name={question.id} required={question.required} error={fieldErrors?.[question.id]}>
                 <textarea name={`question_${question.id}`} rows={3} aria-required={question.required || undefined} className={`${inputClass} h-auto py-3`} />
               </Field>
-            ),
-          )}
+            );
+          })}
+          <fieldset className="space-y-4">
+            <legend className={labelClass}>Contact</legend>
+            {quoteForm.askName ? (
+              <Field label="Name" name="name" required error={fieldErrors?.name}>
+                <input name="name" autoComplete="name" aria-required="true" defaultValue={defaultName} className={inputClass} />
+              </Field>
+            ) : null}
+            <Field label="Email" name="email" required error={fieldErrors?.email}>
+              <input name="email" type="email" autoComplete="email" aria-required="true" defaultValue={defaultEmail} className={inputClass} />
+            </Field>
+            {quoteForm.askPhone ? (
+              <Field label="Phone" name="phone" required error={fieldErrors?.phone}>
+                <input name="phone" type="tel" autoComplete="tel" aria-required="true" className={inputClass} />
+              </Field>
+            ) : null}
+          </fieldset>
           {quoteForm.questions.length === 0 ? (
             <Field label="Message" name="message" error={fieldErrors?.message}>
               <textarea name="message" rows={3} placeholder="Optional" className={`${inputClass} h-auto py-3`} />
@@ -420,7 +453,7 @@ export function CheckoutForm({
         </>
       ) : null}
 
-      {mode === "quote" ? <DocumentUpload key={uploadKey} error={fieldErrors?.documents} /> : null}
+      {mode === "quote" && !quoteForm?.questions.some((question) => question.answer === "file") ? <DocumentUpload key={uploadKey} error={fieldErrors?.documents} /> : null}
 
       {mode === "contact" ? (
         <Field label="Message" name="message" required error={fieldErrors?.message}>
@@ -484,7 +517,7 @@ export function CheckoutForm({
   );
 }
 
-function DocumentUpload({ error }: { error?: string }) {
+function DocumentUpload({ label = "Additional documentation", required = false, error }: { label?: string; required?: boolean; error?: string }) {
   const filesRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const [names, setNames] = useState<string[]>([]);
@@ -496,7 +529,7 @@ function DocumentUpload({ error }: { error?: string }) {
   }
   return (
     <div>
-      <span className={labelClass}>Additional documentation</span>
+      <span className={labelClass}>{label}{required ? <span className="text-danger"> *</span> : null}</span>
       <input
         ref={filesRef}
         name="documents"

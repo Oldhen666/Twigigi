@@ -9,6 +9,7 @@ import {
   formatClockMinutes,
   formatPickupChoice,
   monthCells,
+  leadNotice,
   openMinutes,
   parsePickupChoice,
   pickupWindows,
@@ -25,6 +26,7 @@ export function PickupCalendar({
   onTime,
   error = "",
   emptyMessage = "The seller has not set pickup days.",
+  leadHours = 0,
 }: {
   schedules: string[];
   summary: string[];
@@ -32,6 +34,7 @@ export function PickupCalendar({
   onTime: (value: string) => void;
   error?: string;
   emptyMessage?: string;
+  leadHours?: number;
 }) {
   const [today] = useState(() => edmontonNow());
   const selected = parsePickupChoice(selectedTime);
@@ -43,7 +46,8 @@ export function PickupCalendar({
   const canPrev = view.year > today.year || (view.year === today.year && view.month > today.month);
   const canNext = view.year < last.year || (view.year === last.year && view.month < last.month);
   const focused = day ? day.split("-").map(Number) : [];
-  const times = focused.length === 3 ? openMinutes(schedules, focused[0], focused[1], focused[2], today) : [];
+  const times = focused.length === 3 ? openMinutes(schedules, focused[0], focused[1], focused[2], today, leadHours) : [];
+  const notice = leadNotice(leadHours);
 
   useEffect(() => {
     if (error) setOpen(true);
@@ -58,6 +62,7 @@ export function PickupCalendar({
     <div>
       <span className="block text-xs font-medium uppercase tracking-[0.14em] text-muted">Pickup time</span>
       {summary.length > 0 ? <p className="mt-1 text-muted">Available: {summary.join(" · ")}</p> : schedules.length > 1 ? <p className="mt-1 text-muted">Choose a time that works for every item.</p> : null}
+      {notice ? <p className="mt-1 text-muted">{notice}</p> : null}
       {ready ? (
         <>
           <button
@@ -85,7 +90,7 @@ export function PickupCalendar({
                 {monthCells(view.year, view.month).map((cell, index) => {
                   if (!cell) return <span key={`empty-${index}`} />;
                   const key = dateKey(cell.year, cell.month, cell.day);
-                  const slots = openMinutes(schedules, cell.year, cell.month, cell.day, today);
+                  const slots = openMinutes(schedules, cell.year, cell.month, cell.day, today, leadHours);
                   const enabled = slots.length > 0;
                   return (
                     <button

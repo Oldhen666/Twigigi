@@ -78,7 +78,10 @@ async function QuoteView({ params }: { params: Promise<{ id: string }> }) {
             )
           ) : (
             <>
-              <p className="mt-2 text-sm leading-6">Your request is submitted. The seller will review it and reply to:</p>
+              <p className="mt-2 text-sm leading-6">
+                {product?.quoteForm?.terms || "Your request is submitted. The seller will review it and reply to:"}
+              </p>
+              {product?.quoteForm?.terms ? <p className="mt-2 text-sm leading-6">The reply goes to:</p> : null}
               <p className="mt-2 break-all font-medium">{quote.email}</p>
             </>
           )}

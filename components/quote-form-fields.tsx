@@ -2,12 +2,19 @@
 
 import { useEffect, useRef, useState } from "react";
 import { blankQuoteForm } from "@/lib/quote-form";
-import type { QuoteForm } from "@/lib/types";
+import type { QuoteForm, QuoteFormQuestion } from "@/lib/types";
 import { ghostClass, inputClass } from "@/components/ui";
 
 const MAX_FIELDS = 8;
 const MAX_CHOICES = 12;
 const EXAMPLE_FIELD = "Can you describe the scope of your work?";
+const ANSWERS: { value: QuoteFormQuestion["answer"]; label: string }[] = [
+  { value: "text", label: "Text" },
+  { value: "checks", label: "Checkboxes" },
+  { value: "choice", label: "Single choice" },
+  { value: "date", label: "Date" },
+  { value: "file", label: "File upload" },
+];
 
 export function QuoteFormFields({ value, onChange }: { value?: QuoteForm | null; onChange?: () => void }) {
   const [form, setForm] = useState<QuoteForm>(() => editorForm(value));
@@ -37,12 +44,13 @@ export function QuoteFormFields({ value, onChange }: { value?: QuoteForm | null;
     });
   }
 
-  const saved = { ...form, items: [], terms: "" };
+  const saved = { ...form, items: [], terms: form.terms.trim().slice(0, 1000) };
+  const fileTaken = form.questions.some((question) => question.answer === "file");
 
   return (
     <section className="mt-8">
       <h2 className="font-serif text-2xl">Quotation Form</h2>
-      <p className="mt-2 text-sm text-muted">Build your own quote request form. Choose what customers need to share before you prepare a quote, from contact details and project requirements to photos and files.</p>
+      <p className="mt-2 text-sm text-muted">Build your own quote request form. Each question can be text, checkboxes, one choice, a date, or a file upload.</p>
       <input type="hidden" name="quoteFormJson" value={JSON.stringify(saved)} />
 
       <div className="mt-4 space-y-3 rounded-2xl border border-line bg-white p-4">
@@ -81,7 +89,7 @@ export function QuoteFormFields({ value, onChange }: { value?: QuoteForm | null;
                   Remove
                 </button>
               </div>
-              <div className="flex flex-wrap gap-x-5 gap-y-2">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
                 <label className="flex items-center gap-2 text-sm">
                   <input
                     type="checkbox"
@@ -92,25 +100,24 @@ export function QuoteFormFields({ value, onChange }: { value?: QuoteForm | null;
                   Required
                 </label>
                 <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={question.answer === "checks"}
-                    onChange={(event) =>
-                      updateQuestion(question.id, {
-                        answer: event.target.checked ? "checks" : "text",
-                        choices: event.target.checked ? (question.choices.length > 0 ? question.choices : [""]) : [],
-                      })
-                    }
-                    className="h-5 w-5 accent-forest"
-                  />
-                  Checkbox answers
+                  <span>Answer</span>
+                  <select
+                    value={question.answer}
+                    aria-label="Answer type"
+                    onChange={(event) => setAnswer(question.id, event.target.value as QuoteFormQuestion["answer"])}
+                    className="h-10 rounded-xl border border-line bg-white px-3 text-sm"
+                  >
+                    {ANSWERS.filter((item) => item.value !== "file" || question.answer === "file" || !fileTaken).map((item) => (
+                      <option key={item.value} value={item.value}>{item.label}</option>
+                    ))}
+                  </select>
                 </label>
               </div>
-              {question.answer === "checks" ? (
+              {question.answer === "checks" || question.answer === "choice" ? (
                 <div className="space-y-2 pl-1">
                   {question.choices.map((choice, choiceIndex) => (
                     <div key={`${question.id}-${choiceIndex}`} className="flex items-center gap-2">
-                      <input type="checkbox" disabled className="h-5 w-5 accent-forest" />
+                      <input type={question.answer === "choice" ? "radio" : "checkbox"} disabled className="h-5 w-5 accent-forest" />
                       <input
                         value={choice}
                         onChange={(event) =>
@@ -159,11 +166,42 @@ export function QuoteFormFields({ value, onChange }: { value?: QuoteForm | null;
       </div>
 
       <div className="mt-4 rounded-2xl border border-line bg-white p-4">
-        <p className="text-sm font-medium">Additional documentation</p>
-        <p className="mt-1 text-sm text-muted">Customers can choose a photo from their gallery, take one with the camera, or attach a PNG, JPG, Word, or PDF file. Up to 4 files, 5 MB each.</p>
+        <p className="text-sm font-medium">{fileTaken ? "File upload" : "Additional documentation"}</p>
+        <p className="mt-1 text-sm text-muted">
+          {fileTaken
+            ? "Customers upload on the question marked File upload. PNG, JPG, Word, or PDF. Up to 4 files, 5 MB each."
+            : "Customers can choose a photo from their gallery, take one with the camera, or attach a PNG, JPG, Word, or PDF file. Up to 4 files, 5 MB each. Add a File upload question if you want to name it and place it with the other questions."}
+        </p>
       </div>
+
+      <label className="mt-4 block">
+        <span className="text-sm font-medium">Message after the request is sent</span>
+        <textarea
+          value={form.terms}
+          onChange={(event) => setForm({ ...form, terms: event.target.value.slice(0, 1000) })}
+          rows={3}
+          maxLength={1000}
+          placeholder="The seller will reply to confirm the date and the deposit. This request does not reserve the date."
+          className={`${inputClass} mt-2 h-auto py-3`}
+        />
+        <span className="mt-1 block text-sm text-muted">Shown on the form and after the customer sends it. Leave blank for the standard reply notice.</span>
+      </label>
     </section>
   );
+
+  function setAnswer(id: string, answer: QuoteFormQuestion["answer"]) {
+    setForm({
+      ...form,
+      questions: form.questions.map((row) => {
+        if (answer === "file" && row.answer === "file" && row.id !== id) return { ...row, answer: "text", choices: [] };
+        if (row.id !== id) return row;
+        if (answer === "checks" || answer === "choice") {
+          return { ...row, answer, choices: row.choices.length > 0 ? row.choices : [""] };
+        }
+        return { ...row, answer, choices: [] };
+      }),
+    });
+  }
 }
 
 function editorForm(value?: QuoteForm | null): QuoteForm {
@@ -171,7 +209,7 @@ function editorForm(value?: QuoteForm | null): QuoteForm {
   return {
     ...base,
     items: [],
-    terms: "",
+    terms: base.terms,
     questions: base.questions.length > 0 ? base.questions.map(readyQuestion) : [exampleQuestion("q-1")],
   };
 }
@@ -186,12 +224,15 @@ function blankQuestion(id: string): QuoteForm["questions"][number] {
 
 function readyQuestion(question: QuoteForm["questions"][number]): QuoteForm["questions"][number] {
   const choices = Array.isArray(question.choices) ? question.choices : [];
+  const answer = question.answer === "checks" || question.answer === "choice" || question.answer === "date" || question.answer === "file"
+    ? question.answer
+    : "text";
   return {
     id: question.id,
     label: question.label,
     required: question.required === true,
-    answer: question.answer === "checks" ? "checks" : "text",
-    choices: question.answer === "checks" ? (choices.length > 0 ? choices : [""]) : [],
+    answer,
+    choices: answer === "checks" || answer === "choice" ? (choices.length > 0 ? choices : [""]) : [],
   };
 }
 

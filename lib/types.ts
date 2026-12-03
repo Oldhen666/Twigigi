@@ -77,7 +77,7 @@ export type QuoteFormQuestion = {
   id: string;
   label: string;
   required: boolean;
-  answer: "text" | "checks";
+  answer: "text" | "checks" | "choice" | "date" | "file";
   choices: string[];
 };
 
@@ -110,6 +110,7 @@ export type ProductInput = {
   pickupEnabled: boolean;
   pickupNote: string;
   pickupTime: string;
+  pickupLeadHours: number;
   deliveryEnabled: boolean;
   deliveryRadiusKm: number | null;
   deliveryFeeCents: number | null;

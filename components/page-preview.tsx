@@ -28,7 +28,8 @@ export type PagePreviewDraft = {
   ctaLabel: string;
   phone: string;
   videoUrl: string;
-  quoteFields: { label: string; required: boolean; upload?: boolean; choices?: string[] }[];
+  quoteFields: { label: string; required: boolean; upload?: boolean; choices?: string[]; single?: boolean; date?: boolean }[];
+  quoteTerms: string;
   sellerName: string;
 };
 
@@ -49,7 +50,7 @@ export function readPagePreview(formData: FormData, images: string[], cta: Cta, 
       ? [{ label: "Digital file", detail: "Link and password are emailed after payment." }]
       : cta === "buy"
       ? [
-          formData.get("pickupEnabled") === "on" ? { label: "Local pickup", detail: pickupDetail(text(formData, "pickupNote"), text(formData, "pickupTime")) } : null,
+          formData.get("pickupEnabled") === "on" ? { label: "Local pickup", detail: [leadPreview(text(formData, "pickupLeadHours")), pickupDetail(text(formData, "pickupNote"), text(formData, "pickupTime"))].filter(Boolean).join(" · ") } : null,
           formData.get("shippingEnabled") === "on"
             ? {
                 label: "Delivery / Shipping",
@@ -77,6 +78,7 @@ export function readPagePreview(formData: FormData, images: string[], cta: Cta, 
     phone: text(formData, "contactPhone"),
     videoUrl: text(formData, "videoUrl"),
     quoteFields: cta === "quote" ? quoteFields(text(formData, "quoteFormJson")) : [],
+    quoteTerms: cta === "quote" ? quoteTerms(text(formData, "quoteFormJson")) : "",
     sellerName,
   };
 }
@@ -170,17 +172,18 @@ export function PagePreview({ draft }: { draft: PagePreviewDraft }) {
                   <div className="space-y-2">
                     {field.choices.map((choice) => (
                       <p key={choice} className="flex items-center gap-2 text-sm">
-                        <span className="grid size-5 place-items-center rounded border border-line bg-white" />
+                        <span className={`grid size-5 place-items-center border border-line bg-white ${field.single ? "rounded-full" : "rounded"}`} />
                         {choice}
                       </p>
                     ))}
                   </div>
                 ) : (
-                  <div className="h-12 rounded-xl border border-line bg-white" />
+                  <div className="flex h-12 items-center rounded-xl border border-line bg-white px-3 text-sm text-muted">{field.date ? "mm/dd/yyyy" : ""}</div>
                 )}
               </div>
             ))}
           </div>
+          {draft.quoteTerms ? <p className="mt-4 text-sm text-muted">{draft.quoteTerms}</p> : null}
         </div>
       ) : null}
     </div>
@@ -195,7 +198,7 @@ function quoteFields(raw: string) {
     parsed = null;
   }
   const form = normalizeQuoteForm(parsed);
-  const fields: { label: string; required: boolean; upload?: boolean; choices?: string[] }[] = [];
+  const fields: { label: string; required: boolean; upload?: boolean; choices?: string[]; single?: boolean; date?: boolean }[] = [];
   if (form.askName) fields.push({ label: "Name", required: true });
   fields.push({ label: "Email", required: true });
   if (form.askPhone) fields.push({ label: "Phone", required: true });
@@ -206,11 +209,29 @@ function quoteFields(raw: string) {
     fields.push({
       label: question.label,
       required: question.required,
-      choices: question.answer === "checks" ? question.choices : undefined,
+      choices: question.answer === "checks" || question.answer === "choice" ? question.choices : undefined,
+      single: question.answer === "choice",
+      date: question.answer === "date",
+      upload: question.answer === "file",
     });
   }
-  fields.push({ label: "Additional documentation", required: false, upload: true });
+  if (!form.questions.some((question) => question.answer === "file")) {
+    fields.push({ label: "Additional documentation", required: false, upload: true });
+  }
   return fields;
+}
+
+function quoteTerms(raw: string) {
+  try {
+    return normalizeQuoteForm(raw ? JSON.parse(raw) : null).terms;
+  } catch {
+    return "";
+  }
+}
+
+function leadPreview(raw: string) {
+  const hours = Number(raw);
+  return Number.isInteger(hours) && hours > 0 ? `Order at least ${hours} hours ahead.` : "";
 }
 
 function text(formData: FormData, key: string) {

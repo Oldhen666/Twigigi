@@ -42,6 +42,20 @@ test("an existing starting price stays per project and a blank price becomes a c
   assert.equal(blank.mode, "custom");
   assert.equal(blank.currency, "USD");
   assert.equal(listingPrice({ cta: "buy", priceCents: 500, currency: "CAD" }), "$5.00 CAD");
+  assert.equal(
+    listingPrice({
+      cta: "buy",
+      priceCents: 7500,
+      currency: "CAD",
+      samePrice: false,
+      variants: [
+        { priceCents: 7500, available: true },
+        { priceCents: 10000, available: true },
+        { priceCents: 12500, available: true },
+      ],
+    }),
+    "$75.00–$125.00 CAD",
+  );
 });
 
 test("only the selected price option is saved, and a range must increase", () => {

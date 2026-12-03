@@ -196,7 +196,7 @@ export async function ProductView({
               cartPublicId={product.cta === "buy" && !personalized ? product.publicId : ""}
               productId={product.id}
               held={fileHeld}
-              note={personalized ? "Add personalization on the next page." : ""}
+              note={personalized ? "Add personalization on the next page." : [product.pickupLeadHours > 0 ? `Order at least ${product.pickupLeadHours} hours ahead.` : "", product.pickupNote.trim()].filter(Boolean).join(" ")}
             >
               {options.length > 0 ? (
                 <ul className="mt-3 flex flex-wrap gap-2">

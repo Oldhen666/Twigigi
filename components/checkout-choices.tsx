@@ -12,6 +12,7 @@ export function PickupFacts({
   selectedTime,
   onTime,
   error = "",
+  leadHours = 0,
 }: {
   location: string;
   schedules: string[];
@@ -19,6 +20,7 @@ export function PickupFacts({
   selectedTime: string;
   onTime: (value: string) => void;
   error?: string;
+  leadHours?: number;
 }) {
   return (
     <div className="mt-2 space-y-3 pl-6 text-sm" onClick={(event) => event.stopPropagation()}>
@@ -26,7 +28,7 @@ export function PickupFacts({
         <span className="block text-xs font-medium uppercase tracking-[0.14em] text-muted">Pickup location</span>
         <span className="mt-1 block">{location || "The seller has not added a pickup location."}</span>
       </p>
-      <PickupCalendar schedules={schedules} summary={summary} selectedTime={selectedTime} onTime={onTime} error={error} />
+      <PickupCalendar schedules={schedules} summary={summary} selectedTime={selectedTime} onTime={onTime} error={error} leadHours={leadHours} />
     </div>
   );
 }

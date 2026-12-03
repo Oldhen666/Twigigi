@@ -61,14 +61,16 @@ export function PickupOfferBuilder({
 export function AnotherPickupTime({
   schedules,
   summary,
+  leadHours = 0,
 }: {
   schedules: string[];
   summary: string[];
+  leadHours?: number;
 }) {
   const [selected, setSelected] = useState("");
   return (
     <div className="space-y-3">
-      <PickupCalendar schedules={schedules} summary={summary} selectedTime={selected} onTime={setSelected} />
+      <PickupCalendar schedules={schedules} summary={summary} selectedTime={selected} onTime={setSelected} leadHours={leadHours} />
       <label className="block">
         <span className="text-xs font-medium uppercase tracking-[0.14em] text-muted">Note for the seller</span>
         <textarea name="note" rows={3} maxLength={500} placeholder="Optional" className="mt-1 w-full rounded-2xl border border-line bg-white px-3 py-2" />

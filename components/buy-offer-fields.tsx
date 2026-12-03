@@ -455,6 +455,16 @@ export function BuyOfferFields({
                 <input name="pickupNote" defaultValue={seed?.fields.pickupNote ?? product?.pickupNote} placeholder="123 Street, Edmonton (street address)" className={inputClass} />
               </Field>
               <PickupTimeField value={seed?.fields.pickupTime ?? product?.pickupTime ?? ""} onChange={onChange} />
+              <Field label="Minimum notice" optional error={errors?.pickupLeadHours}>
+                <input
+                  name="pickupLeadHours"
+                  inputMode="numeric"
+                  defaultValue={seed?.fields.pickupLeadHours ?? (product?.pickupLeadHours ? String(product.pickupLeadHours) : "")}
+                  placeholder="48 (optional)"
+                  className={inputClass}
+                />
+                <span className="mt-1 block text-sm font-normal text-muted">Hours ahead a buyer must order. Leave blank if any open time is fine.</span>
+              </Field>
             </div>
           ) : null}
         </div>

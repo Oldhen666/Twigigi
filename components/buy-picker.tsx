@@ -7,6 +7,34 @@ import { formatMoney } from "@/lib/format";
 import type { ProductOption, ProductVariant } from "@/lib/types";
 import { resolveSelection, variantKey } from "@/lib/variants";
 
+const COLOR_CHIPS: Record<string, string> = {
+  blush: "#E8A0B0",
+  sage: "#8EA57A",
+  cream: "#F6E7C4",
+  gold: "#D4A84B",
+  navy: "#243E73",
+  white: "#F7F4EF",
+  ivory: "#F3E6C1",
+  black: "#1C1915",
+  pink: "#F4B6C2",
+  red: "#C44536",
+  coral: "#E07A5F",
+  blue: "#3D6F9A",
+  green: "#6B8F71",
+  yellow: "#E2C044",
+  purple: "#7A5C8A",
+  lavender: "#C5B4D6",
+  mint: "#A8CDB8",
+  sand: "#E4D2B6",
+  mocha: "#8C6A53",
+  burgundy: "#7A3045",
+};
+
+function shortMoney(cents: number, currency: string) {
+  if (cents % 100 === 0) return `$${cents / 100}`;
+  return formatMoney(cents, currency).replace(/ [A-Z]{3}$/, "");
+}
+
 export function BuyPicker({
   username,
   slug,
@@ -58,27 +86,62 @@ export function BuyPicker({
   return (
     <>
       <div className="mt-4 space-y-4">
-        {options.map((option, index) => (
+        {options.map((option, index) => {
+          const chips = option.name.toLowerCase() === "color" ? option.values.map((value) => COLOR_CHIPS[value.toLowerCase()] ?? "") : [];
+          const swatches = chips.length > 0 && chips.every(Boolean);
+          const prices = option.values.map((value) => {
+            const next = selected.map((item, itemIndex) => (itemIndex === index ? value : item));
+            return resolveSelection(
+              { hasOptions: true, samePrice, options, variants, priceCents },
+              variantKey(next),
+            )?.priceCents ?? null;
+          });
+          const distinct = new Set(prices.filter((cents): cents is number => cents != null));
+          const showPrice = !samePrice && distinct.size > 1;
+          return (
           <div key={option.name}>
-            <p className="text-sm font-medium">{option.name}</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {option.values.map((value) => {
+            <p className="text-sm font-medium">
+              {option.name}
+              {swatches && selected[index] ? <span className="font-normal text-muted"> · {selected[index]}</span> : null}
+            </p>
+            <div className={`mt-2 flex ${swatches ? "gap-2 overflow-x-auto" : "flex-wrap gap-2"}`}>
+              {option.values.map((value, valueIndex) => {
                 const active = selected[index] === value;
+                const cents = prices[valueIndex];
+                const choose = () => setSelected((current) => current.map((item, itemIndex) => (itemIndex === index ? value : item)));
+                if (swatches) {
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={active}
+                      aria-label={value}
+                      onClick={choose}
+                      className={`flex w-16 flex-col items-center gap-1.5 rounded-2xl border px-1 py-2 text-xs ${active ? "border-forest bg-moss text-forest" : "border-line bg-white text-ink"}`}
+                    >
+                      <span className="h-10 w-10 rounded-full border border-black/10" style={{ backgroundColor: chips[valueIndex] }} />
+                      {value}
+                      {showPrice && cents != null ? <span>{shortMoney(cents, currency)}</span> : null}
+                    </button>
+                  );
+                }
                 return (
                   <button
                     key={value}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => setSelected((current) => current.map((item, itemIndex) => (itemIndex === index ? value : item)))}
+                    onClick={choose}
                     className={`rounded-full border px-3 py-1.5 text-sm ${active ? "border-forest bg-moss text-forest" : "border-line bg-white text-ink"}`}
                   >
                     {value}
+                    {showPrice && cents != null ? <span className="ml-1.5">{shortMoney(cents, currency)}</span> : null}
                   </button>
                 );
               })}
             </div>
           </div>
-        ))}
+          );
+        })}
         {soldOut ? null : (
           <div>
             <p className="text-sm font-medium">Quantity</p>
