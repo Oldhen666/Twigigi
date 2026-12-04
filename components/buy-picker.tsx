@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { addCartItem } from "@/components/add-to-cart";
+import { useReportBalloonSelection } from "@/components/balloon-demo";
 import { formatMoney } from "@/lib/format";
 import type { ProductOption, ProductVariant } from "@/lib/types";
 import { resolveSelection, variantKey } from "@/lib/variants";
@@ -67,6 +68,7 @@ export function BuyPicker({
   children?: React.ReactNode;
 }) {
   const [selected, setSelected] = useState(() => options.map((option) => option.values[0] ?? ""));
+  useReportBalloonSelection(options, selected);
   const cap = quantityAvailable == null ? 20 : Math.min(20, quantityAvailable);
   const [quantity, setQuantity] = useState(1);
   const selection = resolveSelection(

@@ -30,15 +30,24 @@ export function PublishAccount({
     password: "",
     passwordConfirm: "",
   });
+  const errorsRef = useRef(state.fieldErrors);
+  errorsRef.current = state.fieldErrors;
 
   useEffect(() => {
     const form = box.current?.closest("form");
     if (!open || !form) return;
     const onReset = () => {
       window.setTimeout(() => {
+        const errors = errorsRef.current ?? {};
         box.current?.querySelectorAll<HTMLInputElement>("input[name]").forEach((input) => {
-          if (!ACCOUNT_INPUTS.includes(input.name as (typeof ACCOUNT_INPUTS)[number])) return;
-          input.value = values.current[input.name as (typeof ACCOUNT_INPUTS)[number]];
+          const name = input.name as (typeof ACCOUNT_INPUTS)[number];
+          if (!ACCOUNT_INPUTS.includes(name)) return;
+          if (errors[name]) {
+            input.value = "";
+            values.current[name] = "";
+            return;
+          }
+          input.value = values.current[name];
         });
       }, 0);
     };

@@ -20,6 +20,7 @@ import { filterLiveTwigs, getPublicSeller, staticProductParams } from "@/lib/cat
 import { sellerPath } from "@/lib/seller-route";
 import { findUserById, findUserByUsername, followerCount, isFollowing, listingLikes, listSellerReviews, sellerBusinessProfiles, sellerProducts, type ReviewRecord } from "@/lib/db";
 import { addDays, ctaCopy, DEACTIVATION_GRACE_DAYS, formatBillingDate, formatDate, isTwigLive } from "@/lib/format";
+import { jsonLdScript, sellerJsonLd } from "@/lib/listing-meta";
 import { listingPrice } from "@/lib/quote-price";
 import { readVisitor } from "@/lib/visitor";
 import { PROVINCES } from "@/lib/places";
@@ -268,6 +269,7 @@ function ShopPage({
   const mark = businesses.find((business) => business.logo)?.logo ?? "";
   return (
     <main className="mx-auto w-full max-w-5xl px-5 py-6">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(sellerJsonLd({ name: sellerName, publicId, area: place })) }} />
       <header>
         <Logo />
       </header>

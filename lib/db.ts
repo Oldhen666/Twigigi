@@ -5475,7 +5475,7 @@ function ensureBalloonGarlandDemo() {
     "",
     "Pay with Interac e-Transfer. The money goes straight to the seller.",
   ].join("\n");
-  const images = JSON.stringify(["/seed/garland-1.jpg"]);
+  const images = JSON.stringify(["/seed/balloons/blush.png"]);
   const options = [
     { name: "Size", values: ["Small", "Medium", "Large"] },
     { name: "Color", values: ["Blush", "Sage", "Cream", "Gold", "Navy"] },
@@ -5670,7 +5670,7 @@ function ensureCustomStylingDemo() {
     "",
     "The seller replies to confirm the date and the deposit. Sending this request does not reserve the date.",
   ].join("\n");
-  const images = JSON.stringify(["/seed/styling-1.jpg"]);
+  const images = JSON.stringify(["/seed/events/blush.jpg", "/seed/events/sage.jpg", "/seed/events/navy.jpg"]);
   const form = JSON.stringify({
     askName: true,
     askPhone: true,

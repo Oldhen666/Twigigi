@@ -1,4 +1,4 @@
-import { listPublishedDemos } from "@/lib/db";
+import { listPublishedMatching } from "@/lib/db";
 import { appUrl, isTwigLive } from "@/lib/format";
 
 export type SitemapEntry = {
@@ -19,8 +19,25 @@ export function sitemapEntries(origin = appUrl()): SitemapEntry[] {
   const base = origin.replace(/\/$/, "");
   const entries: SitemapEntry[] = [{ loc: `${base}/` }, { loc: `${base}/pricing` }];
   const seen = new Set(entries.map((entry) => entry.loc));
-  for (const product of listPublishedDemos()) {
-    if (!isTwigLive(product)) continue;
+  const live = listPublishedMatching({})
+    .filter((product) => isTwigLive(product))
+    .sort((a, b) => a.publicId.localeCompare(b.publicId) || a.slug.localeCompare(b.slug));
+  const sellers = new Map<string, string>();
+  for (const product of live) {
+    const id = product.publicId.trim();
+    if (!id) continue;
+    const parsed = Date.parse(product.updatedAt);
+    const iso = Number.isFinite(parsed) ? new Date(parsed).toISOString() : "";
+    const current = sellers.get(id);
+    if (current == null || iso > current) sellers.set(id, iso);
+  }
+  for (const [id, lastmod] of sellers) {
+    const loc = `${base}/${encodeURIComponent(id)}`;
+    if (seen.has(loc)) continue;
+    seen.add(loc);
+    entries.push({ loc, lastmod: lastmod || undefined });
+  }
+  for (const product of live) {
     const id = product.publicId.trim();
     const slug = product.slug.trim();
     if (!id || !slug) continue;

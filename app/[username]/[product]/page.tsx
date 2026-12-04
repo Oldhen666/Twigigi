@@ -23,6 +23,7 @@ export async function generateMetadata({
   const description = descriptionPlain(item.description).slice(0, 180);
   const price = item.cta === "quote" || item.priceCents != null ? listingPrice(item) : null;
   const socialTitle = price ? `${item.title} · ${price}` : item.title;
+  const catalogProduct = item.cta === "buy" || item.cta === "file";
   return {
     title: item.title,
     description,
@@ -31,7 +32,7 @@ export async function generateMetadata({
       title: socialTitle,
       description,
       url: `/${item.publicId}/${item.slug}`,
-      type: "website",
+      ...(catalogProduct ? {} : { type: "website" as const }),
     },
     twitter: {
       card: "summary_large_image",

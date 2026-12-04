@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { signIn, signUp } from "@/lib/actions";
 import type { FormState } from "@/lib/types";
@@ -16,6 +16,30 @@ function useContinue(next?: string) {
 function ErrorText({ message }: { message?: string }) {
   if (!message) return null;
   return <p className="mt-1 text-sm text-danger">{message}</p>;
+}
+
+function useKeepValidFields(names: readonly string[], fieldErrors?: Record<string, string>) {
+  const formRef = useRef<HTMLFormElement>(null);
+  const errorsRef = useRef(fieldErrors);
+  const namesRef = useRef(names);
+  errorsRef.current = fieldErrors;
+  namesRef.current = names;
+  useEffect(() => {
+    const form = formRef.current;
+    if (!form) return;
+    const onReset = (event: Event) => {
+      event.preventDefault();
+      const errors = errorsRef.current ?? {};
+      const allowed = new Set(namesRef.current);
+      form.querySelectorAll<HTMLInputElement>("input[name]").forEach((input) => {
+        if (!allowed.has(input.name) || !errors[input.name]) return;
+        input.value = "";
+      });
+    };
+    form.addEventListener("reset", onReset);
+    return () => form.removeEventListener("reset", onReset);
+  }, []);
+  return formRef;
 }
 
 export function LoginHelp() {
@@ -64,9 +88,10 @@ function PasswordField({ autoComplete }: { autoComplete: "current-password" | "n
 
 export function LoginForm({ nextPath }: { nextPath: string }) {
   const [state, action, pending] = useActionState(signIn, {} as FormState);
+  const formRef = useKeepValidFields(["email", "password"], state.fieldErrors);
   useContinue(state.next);
   return (
-    <form action={action} noValidate className="space-y-4">
+    <form ref={formRef} action={action} noValidate className="space-y-4">
       <input type="hidden" name="next" value={nextPath} />
       {state.error ? <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-danger">{state.error}</p> : null}
       <label className="block">
@@ -89,9 +114,10 @@ export function LoginForm({ nextPath }: { nextPath: string }) {
 
 export function SignupForm({ cta, email = "", nextPath = "" }: { cta?: string; email?: string; nextPath?: string }) {
   const [state, action, pending] = useActionState(signUp, {} as FormState);
+  const formRef = useKeepValidFields(["displayName", "username", "email", "password", "passwordConfirm"], state.fieldErrors);
   useContinue(state.next);
   return (
-    <form action={action} noValidate className="space-y-4">
+    <form ref={formRef} action={action} noValidate className="space-y-4">
       {cta ? <input type="hidden" name="cta" value={cta} /> : null}
       {nextPath ? <input type="hidden" name="next" value={nextPath} /> : null}
       {state.error ? <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-danger">{state.error}</p> : null}

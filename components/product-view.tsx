@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import QRCode from "qrcode";
 import { getPublicProduct, requireLiveTwig } from "@/lib/catalog";
+import { BalloonFrame, BalloonHero } from "@/components/balloon-demo";
 import { BuyPicker } from "@/components/buy-picker";
 import { AddToCart } from "@/components/add-to-cart";
 import { CopyLink, ShareBar } from "@/components/share-bar";
@@ -24,43 +25,10 @@ import { collectsPersonalization } from "@/lib/personalization";
 import { readVisitor } from "@/lib/visitor";
 import { categoryHref, categoryLabel, resolveCategory } from "@/lib/categories";
 import { appUrl, ctaCopy, formatDate, fulfillmentOptions, productUrl, videoEmbed, withSrc } from "@/lib/format";
-import { listingPrice, quotePriceFromProduct, quotePriceReady } from "@/lib/quote-price";
+import { jsonLdScript, priceAmount, priceCurrency, productJsonLd, serviceJsonLd, startingPriceCents } from "@/lib/listing-meta";
+import { listingPrice } from "@/lib/quote-price";
 import { sellerPath } from "@/lib/seller-route";
 import { storedUpload } from "@/lib/uploads";
-import { descriptionPlain } from "@/lib/rich-text";
-
-function listingOffer(product: {
-  cta: string;
-  priceCents: number | null;
-  currency: string;
-  location: string;
-  quotePriceMode: string;
-  quotePriceMaxCents: number | null;
-  quotePriceUnit: string;
-  quotePriceUnitCustom: string;
-}, canonical: string) {
-  if (product.cta === "quote") {
-    const price = quotePriceFromProduct(product);
-    if (!quotePriceReady(price) || price.mode === "custom" || price.mode === "range" || price.amountCents == null) return undefined;
-    return {
-      "@type": "Offer",
-      priceCurrency: price.currency,
-      price: (price.amountCents / 100).toFixed(2),
-      availability: "https://schema.org/InStock",
-      url: canonical,
-      areaServed: product.location,
-    };
-  }
-  if (product.priceCents == null) return undefined;
-  return {
-    "@type": "Offer",
-    priceCurrency: product.currency,
-    price: (product.priceCents / 100).toFixed(2),
-    availability: "https://schema.org/InStock",
-    url: canonical,
-    areaServed: product.cta === "file" ? undefined : product.location,
-  };
-}
 
 export async function ProductView({
   params,
@@ -104,24 +72,20 @@ export async function ProductView({
   const quoteProfile = product.cta === "quote" ? readQuoteTwigSettings(product.id) : null;
   const listedName = quoteProfile && !quoteProfile.profileSkipped && quoteProfile.businessName.trim() ? quoteProfile.businessName.trim() : product.displayName;
   const embed = videoEmbed(product.videoUrl);
+  const balloonDemo = product.slug === "balloon-garland";
   const image = product.images[0] ? `${appUrl()}${product.images[0]}` : undefined;
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "Product",
-    name: product.title,
-    description: descriptionPlain(product.description),
-    category: category || undefined,
-    image: product.images.map((item) => `${appUrl()}${item}`),
-    url: canonical,
-    brand: product.brand || product.displayName,
-    offers: listingOffer(product, canonical),
-  };
+  const catalogProduct = product.cta === "buy" || product.cta === "file";
+  const startCents = catalogProduct ? startingPriceCents(product) : null;
+  const jsonLd = product.cta === "quote"
+    ? serviceJsonLd({ ...product, providerName: listedName }, canonical)
+    : productJsonLd({ ...product, category }, canonical);
 
   return (
     <Stage>
       <div className="px-4 pt-3 sm:px-0">
         <BackButton />
       </div>
+      <BalloonFrame active={balloonDemo}>
       <article className="mt-2 bg-card shadow-[0_0_70px_rgba(28,25,21,0.28),0_24px_50px_rgba(28,25,21,0.16)] sm:rounded-[28px]">
         <header className="flex items-center justify-between px-4 py-3">
           <Logo />
@@ -134,7 +98,7 @@ export async function ProductView({
             </Link>
           </div>
         </header>
-        {product.images.length > 0 ? (
+        {balloonDemo ? <BalloonHero /> : product.images.length > 0 ? (
           <div className="flex snap-x snap-mandatory overflow-x-auto">
             {product.images.map((src, index) => (
               <div key={src} className="relative aspect-square w-full shrink-0 snap-center bg-paper-deep">
@@ -323,8 +287,12 @@ export async function ProductView({
           </div>
         </div>
       </article>
+      </BalloonFrame>
       <ViewTracker productId={product.id} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
+      {catalogProduct ? <meta property="og:type" content="product" /> : null}
+      {startCents != null ? <meta property="product:price:amount" content={priceAmount(startCents)} /> : null}
+      {startCents != null ? <meta property="product:price:currency" content={priceCurrency(product.currency)} /> : null}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(jsonLd) }} />
     </Stage>
   );
 }

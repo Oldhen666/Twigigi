@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import QRCode from "qrcode";
 import { Suspense } from "react";
@@ -15,6 +16,25 @@ import type { PublicProduct } from "@/lib/types";
 
 const createClass =
   "inline-flex h-10 items-center justify-center rounded-full bg-forest px-4 text-sm font-medium text-card transition hover:bg-forest-2";
+
+const homeDescription =
+  "A shareable Twig for people and small local businesses. Create it in minutes, post it anywhere, and take orders, quotes, or messages.";
+
+export const metadata: Metadata = {
+  openGraph: {
+    title: "Twigigi",
+    description: homeDescription,
+    url: "/",
+    type: "website",
+    images: [{ url: "/logo.png", alt: "Twigigi" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Twigigi",
+    description: homeDescription,
+    images: ["/logo.png"],
+  },
+};
 
 const fallbacks = [
   {
@@ -54,7 +74,7 @@ const fallbacks = [
     location: "Edmonton, Alberta",
     price: "$75.00–$125.00 CAD",
     cta: "Buy now",
-    image: "/seed/garland-1.jpg",
+    image: "/seed/balloons/blush.png",
     seller: "Ava Chen",
   },
   {
@@ -64,7 +84,7 @@ const fallbacks = [
     location: "Edmonton, Alberta",
     price: "Pricing varies by project",
     cta: "Request a Quote",
-    image: "/seed/styling-1.jpg",
+    image: "/seed/events/blush.jpg",
     seller: "Ava Chen",
   },
   {
