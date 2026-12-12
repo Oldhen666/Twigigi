@@ -259,7 +259,10 @@ function HubPage(props: {
 }) {
   const { hub, lang } = props;
   const t = ui(lang);
-  const dark = hubIsDark(hub.background);
+  // Twigigi格局: page stays warm paper; the seller's hub background is only a
+  // tinted band behind the identity header, never a full seller theme.
+  const band = hub.background || "#e9efe4";
+  const bandDark = hubIsDark(band);
   const accent = hub.accent || "#1b4332";
   const mark = hub.avatarUrl || props.businesses.find((b) => b.logo)?.logo || "";
   const btn = hubButtonClass(hub.buttonStyle);
@@ -272,98 +275,121 @@ function HubPage(props: {
     product.cta === "buy" ? pick(lang, product.buttonLabel || t.order, product.buttonLabelEs)
     : product.cta === "quote" ? t.getQuote
     : product.cta === "file" ? t.download : t.contact;
+  const followButton = !props.owner ? (
+    props.signedIn ? (
+      <form action={toggleFollowSeller}>
+        <input type="hidden" name="seller" value={props.username} />
+        <input type="hidden" name="next" value={withLang(props.pagePath, lang)} />
+        <button className="inline-flex h-10 items-center rounded-full px-5 text-sm font-medium text-white" style={{ background: accent }}>{props.following ? t.following : t.follow}</button>
+      </form>
+    ) : (
+      <Link href={`/login?next=${encodeURIComponent(props.pagePath)}`} className="inline-flex h-10 items-center rounded-full px-5 text-sm font-medium text-white" style={{ background: accent }}>{t.follow}</Link>
+    )
+  ) : null;
   return (
-    <main className="min-h-screen" style={hub.background ? { background: hub.background } : undefined}>
+    <main className="min-h-screen">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(sellerJsonLd({ name: props.sellerName, username: props.username, area: props.place })) }} />
-      <div className={`mx-auto w-full max-w-xl px-5 py-8 ${dark ? "text-white" : ""}`}>
-        <div className="flex items-center justify-between">
+      <div className="mx-auto w-full max-w-xl px-4 py-6 sm:px-5">
+        <div className="flex items-center justify-between px-1">
           <Logo />
           <LangToggle path={props.pagePath} lang={lang} />
         </div>
-        <section className="mt-10 text-center">
-          {mark ? (
-            <Image src={mark} alt="" width={96} height={96} unoptimized className="mx-auto size-24 rounded-full object-cover shadow-sm" />
-          ) : (
-            <span className="mx-auto grid size-24 place-items-center rounded-full font-serif text-4xl text-white shadow-sm" style={{ background: accent }} aria-hidden>
-              {props.sellerName.trim().charAt(0).toUpperCase() || "T"}
-            </span>
-          )}
-          <h1 className="mt-4 font-serif text-4xl leading-tight">{props.sellerName}</h1>
-          <p className={`mt-1 text-sm ${dark ? "text-white/70" : "text-muted"}`}>{props.username}{props.place ? ` · ${props.place}` : ""}</p>
-          {props.bio || hub.bioEs ? <p className="mx-auto mt-3 max-w-md text-base leading-7">{pick(lang, props.bio, hub.bioEs)}</p> : null}
-          {props.reviewAverage != null || props.followers > 0 ? (
-            <p className={`mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm ${dark ? "text-white/70" : "text-muted"}`}>
-              {props.reviewAverage != null ? (
-                <span className="inline-flex items-center gap-1.5"><Stars value={props.reviewAverage} /><span className="font-medium">{props.reviewAverage.toFixed(1)}</span><span>({props.reviewCount} {props.reviewCount === 1 ? t.review : t.reviewsPlural})</span></span>
-              ) : null}
-              {props.followers > 0 ? <span>{props.followers} {props.followers === 1 ? t.follower : t.followers}</span> : null}
-            </p>
-          ) : null}
-          {!props.owner ? (
-            props.signedIn ? (
-              <form action={toggleFollowSeller} className="mt-4">
-                <input type="hidden" name="seller" value={props.username} />
-                <input type="hidden" name="next" value={withLang(props.pagePath, lang)} />
-                <button className="inline-flex h-10 items-center rounded-full border border-line bg-white px-5 text-sm font-medium text-ink">{props.following ? t.following : t.follow}</button>
-              </form>
+
+        <section className="mt-5 overflow-hidden rounded-[28px] border border-line bg-card shadow-[0_18px_44px_rgba(28,25,21,0.10)]">
+          <div className="px-6 pb-6 pt-8 text-center" style={{ background: band }}>
+            {mark ? (
+              <Image src={mark} alt="" width={88} height={88} unoptimized className="mx-auto size-[88px] rounded-full object-cover ring-4 ring-white/70" />
             ) : (
-              <Link href={`/login?next=${encodeURIComponent(props.pagePath)}`} className="mt-4 inline-flex h-10 items-center rounded-full border border-line bg-white px-5 text-sm font-medium text-ink">{t.follow}</Link>
-            )
-          ) : null}
+              <span className="mx-auto grid size-[88px] place-items-center rounded-full font-serif text-4xl text-white ring-4 ring-white/70" style={{ background: accent }} aria-hidden>
+                {props.sellerName.trim().charAt(0).toUpperCase() || "T"}
+              </span>
+            )}
+            <h1 className={`mt-4 font-serif text-4xl leading-tight ${bandDark ? "text-white" : "text-ink"}`}>{props.sellerName}</h1>
+            <p className={`mt-1 text-sm ${bandDark ? "text-white/75" : "text-muted"}`}>@{props.username}{props.place ? ` · ${props.place}` : ""}</p>
+            {props.bio || hub.bioEs ? <p className={`mx-auto mt-3 max-w-md text-base leading-7 ${bandDark ? "text-white/90" : "text-ink"}`}>{pick(lang, props.bio, hub.bioEs)}</p> : null}
+            {props.reviewCount > 0 && props.reviewAverage != null || props.followers > 0 ? (
+              <p className={`mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm ${bandDark ? "text-white/75" : "text-muted"}`}>
+                {props.reviewCount > 0 && props.reviewAverage != null ? (
+                  <span className="inline-flex items-center gap-1.5"><Stars value={props.reviewAverage} /><span className="font-medium">{props.reviewAverage.toFixed(1)}</span><span>({props.reviewCount} {props.reviewCount === 1 ? t.review : t.reviewsPlural})</span></span>
+                ) : null}
+                {props.followers > 0 ? <span>{props.followers} {props.followers === 1 ? t.follower : t.followers}</span> : null}
+              </p>
+            ) : null}
+            {socials.length > 0 || followButton ? (
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                {followButton}
+                {socials.map((s) => (
+                  <a key={s.kind} href={s.url} target="_blank" rel="noreferrer" aria-label={s.label}
+                    className={`grid size-10 place-items-center rounded-full border ${bandDark ? "border-white/30 text-white" : "border-line bg-white text-ink"}`}>
+                    <SocialIcon kind={s.kind} />
+                  </a>
+                ))}
+              </div>
+            ) : null}
+          </div>
         </section>
 
-        <nav className="mt-10 space-y-3" aria-label={props.sellerName}>
+        <nav className="mt-5 space-y-3" aria-label={props.sellerName}>
           {props.products.map((product) => (
             <Link key={product.id} href={withLang(`${props.pagePath}/${product.slug}`, lang)}
-              className={`flex min-h-[68px] items-center gap-4 border border-black/5 bg-white px-4 py-3 text-left shadow-[0_2px_14px_rgba(28,25,21,0.08)] transition hover:shadow-[0_6px_24px_rgba(28,25,21,0.14)] ${btn}`}>
+              className="flex min-h-[104px] items-stretch gap-4 rounded-3xl border border-line bg-card p-3 shadow-[0_10px_28px_rgba(28,25,21,0.07)] transition hover:shadow-[0_16px_36px_rgba(28,25,21,0.12)]">
               {product.images[0] ? (
-                <Image src={product.images[0]} alt="" width={52} height={52} unoptimized={product.images[0].startsWith("/uploads/")} className="size-[52px] shrink-0 rounded-xl object-cover" />
+                <Image src={product.images[0]} alt="" width={80} height={80} unoptimized={product.images[0].startsWith("/uploads/")} className="size-20 shrink-0 self-center rounded-2xl object-cover" />
               ) : (
-                <span className="grid size-[52px] shrink-0 place-items-center rounded-xl text-white" style={{ background: accent }} aria-hidden>
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><circle cx="12" cy="8" r="4"/><path d="M12 12v9M8 21h8"/></svg>
+                <span className="grid size-20 shrink-0 place-items-center self-center rounded-2xl bg-moss font-serif text-2xl text-forest" aria-hidden>
+                  {pick(lang, product.title, product.titleEs).trim().charAt(0).toUpperCase() || "T"}
                 </span>
               )}
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-base font-semibold text-ink">{pick(lang, product.title, product.titleEs)}</span>
-                <span className="mt-0.5 block text-sm text-muted">{listingPrice(product)} · {ctaLabel(product)}</span>
+              <span className="flex min-w-0 flex-1 flex-col py-1">
+                <span className="line-clamp-2 text-base font-semibold leading-snug text-ink">{pick(lang, product.title, product.titleEs)}</span>
+                <span className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-2 pt-2">
+                  <span className="font-serif text-lg leading-none" style={{ color: accent }}>{listingPrice(product)}</span>
+                  {product.cta === "quote" || product.cta === "contact" ? (
+                    <span className={`inline-flex h-9 items-center border px-4 text-sm font-medium ${btn}`} style={{ borderColor: accent, color: accent }}>{ctaLabel(product)}</span>
+                  ) : (
+                    <span className={`inline-flex h-9 items-center px-4 text-sm font-medium text-white ${btn}`} style={{ background: accent }}>{ctaLabel(product)}</span>
+                  )}
+                </span>
               </span>
-              <span aria-hidden className="text-muted">›</span>
             </Link>
           ))}
-          {hub.links.map((link) => (
-            <a key={link.url + link.title} href={link.url} target="_blank" rel="noreferrer"
-              className={`flex min-h-[60px] items-center gap-4 border border-black/5 bg-white px-4 py-3 shadow-[0_2px_14px_rgba(28,25,21,0.08)] transition hover:shadow-[0_6px_24px_rgba(28,25,21,0.14)] ${btn}`}>
-              <span className="grid size-[44px] shrink-0 place-items-center rounded-xl bg-paper-deep text-ink" aria-hidden>↗</span>
-              <span className="flex-1 text-base font-semibold text-ink">{pick(lang, link.title, link.titleEs)}</span>
-              <span aria-hidden className="text-muted">›</span>
-            </a>
-          ))}
-          {hub.showFeedback ? (
-            <Link href={withLang(`${props.pagePath}/feedback`, lang)}
-              className={`flex min-h-[60px] items-center gap-4 border border-black/5 bg-white px-4 py-3 shadow-[0_2px_14px_rgba(28,25,21,0.08)] transition hover:shadow-[0_6px_24px_rgba(28,25,21,0.14)] ${btn}`}>
-              <span className="grid size-[44px] shrink-0 place-items-center rounded-xl text-white" style={{ background: accent }} aria-hidden>★</span>
-              <span className="flex-1 text-base font-semibold text-ink">{t.feedback}</span>
-              <span aria-hidden className="text-muted">›</span>
-            </Link>
-          ) : null}
-          {props.products.length === 0 && hub.links.length === 0 ? (
-            <p className={`text-center text-sm ${dark ? "text-white/70" : "text-muted"}`}>Nothing is published yet.</p>
+          {props.products.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted">Nothing is published yet.</p>
           ) : null}
         </nav>
 
-        {socials.length > 0 ? (
-          <div className="mt-8 flex items-center justify-center gap-3">
-            {socials.map((s) => (
-              <a key={s.kind} href={s.url} target="_blank" rel="noreferrer" aria-label={s.label}
-                className={`grid size-11 place-items-center rounded-full border ${dark ? "border-white/25 text-white" : "border-line bg-white text-ink"}`}>
-                <SocialIcon kind={s.kind} />
-              </a>
-            ))}
-          </div>
+        {hub.links.length > 0 || hub.showFeedback ? (
+          <section className="mt-8">
+            <h2 className="px-1 text-xs font-medium uppercase tracking-[0.16em] text-muted">{t.moreLinks}</h2>
+            <div className="mt-3 space-y-2">
+              {hub.links.map((link) => (
+                <a key={link.url + link.title} href={link.url} target="_blank" rel="noreferrer"
+                  className="flex min-h-[52px] items-center gap-3 rounded-2xl border border-line bg-card px-4 py-2.5 text-sm font-medium text-ink">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-paper-deep" aria-hidden>↗</span>
+                  <span className="flex-1">{pick(lang, link.title, link.titleEs)}</span>
+                  <span aria-hidden className="text-muted">›</span>
+                </a>
+              ))}
+              {hub.showFeedback ? (
+                <Link href={withLang(`${props.pagePath}/feedback`, lang)}
+                  className="flex min-h-[52px] items-center gap-3 rounded-2xl border border-line bg-card px-4 py-2.5 text-sm font-medium text-ink">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-full text-white" style={{ background: accent }} aria-hidden>★</span>
+                  <span className="flex-1">{t.feedback}</span>
+                  <span aria-hidden className="text-muted">›</span>
+                </Link>
+              ) : null}
+            </div>
+          </section>
         ) : null}
-        <p className="mt-10 text-center">
-          <Link href={`${props.pagePath}?view=shop${lang === "es" ? "&lang=es" : ""}`} className={`text-sm underline-offset-4 hover:underline ${dark ? "text-white/70" : "text-muted"}`}>{t.viewShop}</Link>
-        </p>
+
+        <footer className="mt-10 pb-4 text-center">
+          <p>
+            <Link href={`${props.pagePath}?view=shop${lang === "es" ? "&lang=es" : ""}`} className="text-sm text-muted underline-offset-4 hover:underline">{t.viewShop}</Link>
+          </p>
+          <p className="mt-3 text-sm text-muted">
+            {t.poweredBy} · <Link href="/start" className="font-medium text-forest underline-offset-4 hover:underline">{t.createYourPage}</Link>
+          </p>
+        </footer>
       </div>
     </main>
   );

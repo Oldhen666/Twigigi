@@ -52,6 +52,7 @@ export function BuyPicker({
   productId = "",
   held = false,
   note = "",
+  accent = "",
   children,
 }: {
   username: string;
@@ -68,6 +69,7 @@ export function BuyPicker({
   productId?: string;
   held?: boolean;
   note?: string;
+  accent?: string;
   children?: React.ReactNode;
 }) {
   const [selected, setSelected] = useState(() => options.map((option) => option.values[0] ?? ""));
@@ -174,7 +176,7 @@ export function BuyPicker({
             </span>
           </p>
         ) : (
-          <p className="font-serif text-3xl text-forest">{formatMoney(unit, currency)}</p>
+          <p className="font-serif text-3xl text-forest" style={accent ? { color: accent } : undefined}>{formatMoney(unit, currency)}</p>
         )}
       </div>
       {children}
@@ -190,12 +192,13 @@ export function BuyPicker({
               addCartItem(cartPublicId, { productId, variantKey: variantKey(selected), quantity }, Math.max(cap, 1));
               window.location.assign(`/${username}/cart`);
             }}
+            style={accent ? { background: accent } : undefined}
             className="flex h-14 w-full items-center justify-center rounded-2xl bg-forest text-lg text-card"
           >
             {buttonLabel || "Buy now"}
           </button>
         ) : (
-          <Link href={href} className="flex h-14 items-center justify-center rounded-2xl bg-forest text-lg text-card">
+          <Link href={href} style={accent ? { background: accent } : undefined} className="flex h-14 items-center justify-center rounded-2xl bg-forest text-lg text-card">
             {buttonLabel || "Buy now"}
           </Link>
         )}

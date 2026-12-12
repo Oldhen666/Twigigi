@@ -115,7 +115,7 @@ export async function ProductView({
         {balloonDemo ? <BalloonHero /> : product.images.length > 0 ? (
           <div className="flex snap-x snap-mandatory overflow-x-auto">
             {product.images.map((src, index) => (
-              <div key={src} className="relative aspect-square w-full shrink-0 snap-center bg-paper-deep">
+              <div key={src} className="relative aspect-[4/3] w-full shrink-0 snap-center bg-paper-deep sm:aspect-square">
                 <Image
                   src={src}
                   alt={`${product.title}, photo ${index + 1}`}
@@ -160,6 +160,11 @@ export async function ProductView({
               <p className="mt-1 text-sm">{product.brand}</p>
             </div>
           ) : null}
+          {showOptions && startCents != null ? (
+            <p className="mt-2 font-serif text-3xl text-forest" style={accent ? { color: accent } : undefined}>
+              {listingPrice(product)}
+            </p>
+          ) : null}
           {showOptions ? (
             <BuyPicker
               username={product.username}
@@ -175,6 +180,7 @@ export async function ProductView({
               cartPublicId={product.cta === "buy" && !personalized ? product.publicId : ""}
               productId={product.id}
               held={fileHeld}
+              accent={accent}
               note={personalized ? "Add personalization on the next page." : [product.pickupLeadHours > 0 ? t.orderAhead(product.pickupLeadHours) : "", pick(lang, product.pickupNote, product.pickupNoteEs).trim()].filter(Boolean).join(" ")}
             >
               {options.length > 0 ? (

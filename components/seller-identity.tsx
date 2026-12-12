@@ -101,12 +101,13 @@ export function SellerIdentityStrip({
 }
 
 // Avatar fallback chain: uploaded logo/avatar -> quote business logo ->
-// product first image -> monogram (handled by SellerAvatar when image is "").
+// monogram (handled by SellerAvatar when image is ""). Product photos are
+// deliberately not used: shrunk into a small circle they read as clutter.
 export function sellerImageFor(product: PublicProduct) {
   const seller = findUserById(product.userId);
   const businessLogo = sellerBusinessProfiles(product.userId, null).find((b) => b.logo)?.logo || "";
   return {
-    image: seller?.hub.avatarUrl || businessLogo || product.images[0] || "",
+    image: seller?.hub.avatarUrl || businessLogo || "",
     accent: seller?.hub.accent || "",
   };
 }

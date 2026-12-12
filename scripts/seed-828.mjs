@@ -1,10 +1,20 @@
-// Local-only demo seed mirroring 828 Event Decor (Wheeling, IL) so Kyle can preview
-// exactly what she would get migrating from Linktree + Jotform.
-// Usage: node scripts/seed-828.mjs   (idempotent; recreates the demo seller)
-// Login: 828@twigigi.demo / 828-demo-local   Hub: /828eventdecor
+// Seed mirroring 828 Event Decor (Wheeling, IL) so she can preview exactly
+// what she would get migrating from Linktree + Jotform. Runs on staging too.
+// Usage: SEED_828_PASSWORD=<set-in-env> node scripts/seed-828.mjs
+// (idempotent; recreates the seller). Password comes from the environment
+// only — never hardcode it, this repo is public. Hub: /828eventdecor
+// NOTE: contact email 828@twigigi.demo is a placeholder; swap in her real
+// email before she relies on it for order/quote notifications.
 import { DatabaseSync } from "node:sqlite";
 import bcrypt from "bcryptjs";
 import path from "node:path";
+import { randomBytes } from "node:crypto";
+
+const seedPassword = process.env.SEED_828_PASSWORD || "";
+if (seedPassword.length < 12) {
+  console.error("SEED_828_PASSWORD must be set (min 12 chars). Refusing to seed with a default password.");
+  process.exit(1);
+}
 
 const db = new DatabaseSync(path.join(process.cwd(), "data", "twigigi.db"));
 db.exec("PRAGMA journal_mode = WAL");
@@ -61,9 +71,12 @@ try {
     links: [{ title: "TikTok", titleEs: "TikTok", url: "https://www.tiktok.com/@828eventdecor" }],
     showFeedback: true,
   };
+  let publicId = "";
+  do { publicId = `u${randomBytes(6).toString("hex")}`; }
+  while (db.prepare("SELECT 1 FROM users WHERE lower(public_id) = ? OR lower(username) = ?").get(publicId, publicId));
   db.prepare(`INSERT INTO users (id, email, password_hash, username, public_id, display_name, role, bio, hub_json, created_at)
-    VALUES (?, '828@twigigi.demo', ?, '828eventdecor', '828eventdecor', '828 Event Decor', 'seller', ?, ?, ?)`)
-    .run(USER, bcrypt.hashSync("828-demo-local", 10), "it's all about the details ✨", JSON.stringify(hub), now);
+    VALUES (?, '828@twigigi.demo', ?, '828eventdecor', ?, '828 Event Decor', 'seller', ?, ?, ?)`)
+    .run(USER, bcrypt.hashSync(seedPassword, 10), publicId, "it's all about the details ✨", JSON.stringify(hub), now);
 
   // ---- Grab & Go garland (Buy Now, USD, sizes as variants, priced add-ons) ----
   const sizes = ["4 ft", "5 ft", "6 ft"];
@@ -109,7 +122,7 @@ try {
     'published', ?, 'Order Grab & Go', 'Pedir Grab & Go', 1, 0, ?, ?, ?,
     ?, '828eventdecor', 'email', '828@twigigi.demo',
     'product', 'handmade-custom', 'handmade-crafts', 1, 1, 1,
-    'email', '828@twigigi.demo', 1, 1, 1, ?,
+    'email', '828@twigigi.demo', 0, 1, 1, ?,
     'active', 0, ?, ?
   )`).run(USER, garlandDesc, garlandDescEs, JSON.stringify(["/seed/balloons/blush.png"]),
     JSON.stringify(options), JSON.stringify(variants), JSON.stringify(addons),
@@ -166,7 +179,7 @@ try {
     0, 1, 1, 'quote', '828@twigigi.demo', ?,
     'published', ?, 'Get a quote', 'Solicitar cotización',
     'service', 'events', 'event-planning', 1, 1, 1,
-    'email', '828@twigigi.demo', 1, 1, 1, ?,
+    'email', '828@twigigi.demo', 0, 1, 1, ?,
     'active', 0, ?, ?
   )`).run(USER, quoteDesc, quoteDescEs, JSON.stringify(quoteForm),
     JSON.stringify(["/seed/events/blush.jpg"]), until, now, now);
@@ -176,10 +189,11 @@ try {
   db.exec("ROLLBACK");
   throw error;
 }
-console.log("Seeded 828 Event Decor demo (local only).");
+console.log("Seeded 828 Event Decor.");
 console.log("  Hub:      /828eventdecor        ES: /828eventdecor?lang=es");
 console.log("  Garland:  /828eventdecor/grab-and-go-garland");
 console.log("  Quote:    /828eventdecor/full-service-booking/quote");
 console.log("  Feedback: /828eventdecor/feedback");
-console.log("  Login:    828@twigigi.demo / 828-demo-local");
+console.log("  Login:    828@twigigi.demo / (password from SEED_828_PASSWORD)");
+console.log("  WARNING:  contact email is a placeholder — swap in her real email before she relies on notifications.");
 console.log(`  Fee exemption until: ${until}`);
