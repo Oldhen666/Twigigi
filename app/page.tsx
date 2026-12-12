@@ -163,7 +163,7 @@ function createHref(cta: "buy" | "file" | "quote", signedIn: boolean) {
 }
 
 function cardFromProduct(product: PublicProduct, seller: string, ratingAverage: number | null, ratingCount: number) {
-  const href = `/${product.publicId}/${product.slug}`;
+  const href = `/${product.username}/${product.slug}`;
   return {
     href,
     image: product.images[0] || "/seed/cedar-1.jpg",
@@ -193,7 +193,7 @@ async function withQr(slide: Omit<HomeSlide, "qr">): Promise<HomeSlide> {
 async function HomeScreen() {
   const user = await getCurrentUser();
   const ava = resolveSellerRoute("ava");
-  const seller = ava ? await getPublicSeller(ava.publicId) : null;
+  const seller = ava ? await getPublicSeller(ava.username) : null;
   const ratingAverage = seller?.ratingAverage ?? null;
   const ratingCount = seller?.ratingCount ?? 0;
   const demos = (seller?.products ?? []).filter((product) => product.demo);

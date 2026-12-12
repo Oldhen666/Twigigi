@@ -7,7 +7,6 @@ import { BuyerTools, narrowBuyerList } from "@/components/buyer-tools";
 import { BuyerSection } from "@/components/buyer-section";
 
 export type FollowedSeller = {
-  publicId: string;
   displayName: string;
   username: string;
   followedAt: string;
@@ -51,13 +50,13 @@ export function BuyerFollowing({ sellers }: { sellers: FollowedSeller[] }) {
         {sellers.length === 0 ? <p className="text-sm text-muted">Sellers you follow will show up here.</p> : visible.length === 0 ? <p className="text-sm text-muted">No sellers match.</p> : (
           <ul className="space-y-3">
             {visible.map((seller) => (
-              <li key={seller.publicId} className="flex items-center justify-between gap-4 rounded-2xl border border-line bg-card p-4">
-                <Link href={`/${seller.publicId}`} className="min-w-0">
+              <li key={seller.username} className="flex items-center justify-between gap-4 rounded-2xl border border-line bg-card p-4">
+                <Link href={`/${seller.username}`} className="min-w-0">
                   <span className="block font-serif text-2xl">{seller.displayName}</span>
                   <span className="block text-sm text-muted">{seller.username}{seller.listings > 0 ? ` · ${seller.listings} ${seller.listings === 1 ? "listing" : "listings"}` : ""}</span>
                 </Link>
                 <form action={toggleFollowSeller}>
-                  <input type="hidden" name="seller" value={seller.publicId} />
+                  <input type="hidden" name="seller" value={seller.username} />
                   <input type="hidden" name="next" value="/following" />
                   <button className="text-sm text-forest">Unfollow</button>
                 </form>

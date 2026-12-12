@@ -11,7 +11,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ use
   if (!feed.products || !feed.seller) return new Response("Not found", { status: 404 });
   return new Response(feedXml(buyFeedRows(feed.products), {
     name: feed.seller.displayName,
-    url: `${appUrl()}/${feed.seller.publicId}`,
+    url: `${appUrl()}/${feed.seller.username}`,
   }), {
     status: 200,
     headers: {

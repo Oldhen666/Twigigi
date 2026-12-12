@@ -28,7 +28,7 @@ async function OrdersScreen({
   const rows = orders.map((order) => ({
     id: order.id,
     publicRef: order.publicRef || order.buyerName,
-    heading: `${orderHeading(order)}${order.lines.length <= 1 && order.variantLabel ? ` · ${order.variantLabel}` : ""}`,
+    heading: `${orderHeading(order)}${order.lines.length <= 1 && order.variantLabel ? ` · ${order.variantLabel}` : ""}${order.addons.length ? ` · + ${order.addons.map((a) => `${a.label} x${a.quantity}`).join(", ")}` : ""}`,
     buyerName: order.buyerName,
     amount: formatMoney(order.amountCents, order.currency),
     amountCents: order.amountCents,

@@ -91,7 +91,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                 <input type="hidden" name="next" value="/admin/twigs" />
                 <button className="text-forest">{product.status === "draft" ? (product.feeExempt ? "Restore payment" : "Waive payment") : (product.feeExempt ? "Charge this Twig" : "Make free forever")}</button>
               </form>
-              {product.status === "published" ? <Link href={`/${product.publicId}/${product.slug}`} className="text-forest">Open</Link> : null}
+              {product.status === "published" ? <Link href={`/${product.username}/${product.slug}`} className="text-forest">Open</Link> : null}
               {product.status === "published" && !product.deactivatesAt ? (
                 <form action={adminSetTwig}>
                   <input type="hidden" name="id" value={product.id} />

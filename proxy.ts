@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { normalizeSrc, SRC_COOKIE } from "@/lib/format";
+import { normalizeSrc, SRC_COOKIE, RESERVED_USERNAMES } from "@/lib/format";
 import { readSession, SESSION_COOKIE } from "@/lib/session";
+import { resolveSellerRoute } from "@/lib/db";
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -14,6 +15,24 @@ export async function proxy(request: NextRequest) {
       url.search = "";
       url.searchParams.set("next", pathname);
       return NextResponse.redirect(url);
+    }
+  }
+
+  // Canonical seller URLs use the username. Legacy public_id links and old
+  // usernames (aliases) 301 to /<username> with subpath and query preserved.
+  if (request.method === "GET" || request.method === "HEAD") {
+    const segment = pathname.split("/").filter(Boolean)[0] ?? "";
+    if (segment && !RESERVED_USERNAMES.has(segment.toLowerCase())) {
+      try {
+        const route = resolveSellerRoute(decodeURIComponent(segment));
+        if (route?.redirect) {
+          const url = request.nextUrl.clone();
+          url.pathname = `/${route.username}${pathname.slice(segment.length + 1)}`;
+          return NextResponse.redirect(url, 301);
+        }
+      } catch {
+        // Malformed segment: fall through to normal routing (404).
+      }
     }
   }
 

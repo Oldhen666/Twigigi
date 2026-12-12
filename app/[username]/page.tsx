@@ -26,6 +26,9 @@ import { readVisitor } from "@/lib/visitor";
 import { PROVINCES } from "@/lib/places";
 import type { BusinessProfile } from "@/lib/quote-followup-store";
 import type { Product, PublicProduct } from "@/lib/types";
+import { hubButtonClass, hubIsDark, socialUrl, type HubSettings } from "@/lib/hub";
+import { parseLang, pick, ui, withLang, type Lang } from "@/lib/i18n";
+import { LangToggle } from "@/components/lang-toggle";
 
 export function generateStaticParams() {
   const names = new Set(staticProductParams().map((item) => item.username));
@@ -42,9 +45,9 @@ async function SellerPage({
   await connection();
   const { username } = await params;
   const query = await searchParams;
-  const publicId = sellerPath(username);
-  if (!publicId) notFound();
-  const seller = await getPublicSeller(publicId);
+  const segment = sellerPath(username);
+  if (!segment) notFound();
+  const seller = await getPublicSeller(segment);
   if (!seller) notFound();
   const account = await getCurrentUser();
   const acting = Boolean(await getImpersonation());
@@ -56,8 +59,8 @@ async function SellerPage({
   const products = account && owner && manage
     ? sellerProducts(account.id).filter((product) => product.status === "deactivated" || isTwigLive(product))
     : liveProducts;
-  const pagePath = `/${seller.publicId}`;
-  const sellerId = findUserByUsername(seller.publicId);
+  const pagePath = `/${seller.username}`;
+  const sellerId = findUserByUsername(seller.username);
   const profile = sellerId ? findUserById(sellerId) : null;
   const followers = sellerId ? followerCount(sellerId) : 0;
   const following = Boolean(account && sellerId && isFollowing(account.id, sellerId));
@@ -72,6 +75,28 @@ async function SellerPage({
   const reviewAverage = shopReviews.length ? shopReviews.reduce((sum, review) => sum + review.overall, 0) / shopReviews.length : null;
   const liveReviewLabel = shopReviews.length === 1 ? "1 review" : `${shopReviews.length} reviews`;
 
+  const lang = parseLang(typeof query.lang === "string" ? query.lang : null);
+  if (!manage && query.view !== "shop") {
+    return (
+      <HubPage
+        sellerName={seller.displayName}
+        username={seller.username}
+        place={place}
+        bio={profile?.bio ?? ""}
+        hub={profile?.hub ?? { accent: "", background: "", buttonStyle: "rounded", bioEs: "", avatarUrl: "", instagram: "", facebook: "", tiktok: "", links: [], showFeedback: true }}
+        lang={lang}
+        pagePath={pagePath}
+        reviewAverage={reviewAverage}
+        reviewCount={shopReviews.length}
+        followers={followers}
+        following={following}
+        signedIn={Boolean(account)}
+        owner={owner}
+        products={liveProducts}
+        businesses={businesses}
+      />
+    );
+  }
   if (!manage) {
     const likerId = account && !owner ? account.id : "";
     const visitorId = account ? "" : await readVisitor();
@@ -81,7 +106,6 @@ async function SellerPage({
       <ShopPage
         sellerName={seller.displayName}
         username={seller.username}
-        publicId={seller.publicId}
         place={place}
         bio={profile?.bio ?? ""}
         followers={followers}
@@ -95,7 +119,7 @@ async function SellerPage({
         reviewLabel={liveReviewLabel}
         businesses={businesses}
         listings={liveProducts.map((product) => shopListing(product, likes.get(product.id)))}
-        reviews={shopReviews.map((review) => shopReview(review, seller.publicId, new Set(liveProducts.map((product) => product.slug))))}
+        reviews={shopReviews.map((review) => shopReview(review, seller.username, new Set(liveProducts.map((product) => product.slug))))}
       />
     );
   }
@@ -106,14 +130,13 @@ async function SellerPage({
       <StaffPage
         sellerName={seller.displayName}
         username={seller.username}
-        publicId={seller.publicId}
         email={profile?.email ?? ""}
         sellerUserId={sellerId ?? ""}
         suspended={Boolean(profile?.suspended)}
         pagePath={pagePath}
         products={catalog}
         reviewAverage={reviewAverage}
-        reviews={shopReviews.map((review) => shopReview(review, seller.publicId, new Set(liveProducts.map((product) => product.slug))))}
+        reviews={shopReviews.map((review) => shopReview(review, seller.username, new Set(liveProducts.map((product) => product.slug))))}
       />
     );
   }
@@ -141,7 +164,7 @@ async function SellerPage({
               {owner && account ? <DisplayNameForm name={account.displayName} next={pagePath} /> : <h1 className="text-xl font-semibold">{seller.displayName}</h1>}
               {owner ? null : account ? (
                 <form action={toggleFollowSeller}>
-                  <input type="hidden" name="seller" value={seller.publicId} />
+                  <input type="hidden" name="seller" value={seller.username} />
                   <input type="hidden" name="next" value={pagePath} />
                   <button className="inline-flex h-8 items-center rounded-full border border-line bg-white px-3 text-xs font-medium text-forest">
                     {following ? "Following" : "Follow"}
@@ -190,7 +213,7 @@ async function SellerPage({
         <p className="mt-6 text-muted">Nothing is published yet.</p>
       ) : (
         <SellerListings
-          username={seller.publicId}
+          username={seller.username}
           listings={products.map((product) => ({
             slug: product.slug,
             title: product.title,
@@ -227,10 +250,134 @@ export default function Page({
   );
 }
 
+
+function HubPage(props: {
+  sellerName: string; username: string; place: string; bio: string;
+  hub: HubSettings; lang: Lang; pagePath: string; reviewAverage: number | null; reviewCount: number;
+  followers: number; following: boolean; signedIn: boolean; owner: boolean;
+  products: PublicProduct[]; businesses: BusinessProfile[];
+}) {
+  const { hub, lang } = props;
+  const t = ui(lang);
+  const dark = hubIsDark(hub.background);
+  const accent = hub.accent || "#1b4332";
+  const mark = hub.avatarUrl || props.businesses.find((b) => b.logo)?.logo || "";
+  const btn = hubButtonClass(hub.buttonStyle);
+  const socials = [
+    { kind: "instagram" as const, label: "Instagram", url: socialUrl("instagram", hub.instagram) },
+    { kind: "facebook" as const, label: "Facebook", url: socialUrl("facebook", hub.facebook) },
+    { kind: "tiktok" as const, label: "TikTok", url: socialUrl("tiktok", hub.tiktok) },
+  ].filter((s) => s.url);
+  const ctaLabel = (product: PublicProduct) =>
+    product.cta === "buy" ? pick(lang, product.buttonLabel || t.order, product.buttonLabelEs)
+    : product.cta === "quote" ? t.getQuote
+    : product.cta === "file" ? t.download : t.contact;
+  return (
+    <main className="min-h-screen" style={hub.background ? { background: hub.background } : undefined}>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(sellerJsonLd({ name: props.sellerName, username: props.username, area: props.place })) }} />
+      <div className={`mx-auto w-full max-w-xl px-5 py-8 ${dark ? "text-white" : ""}`}>
+        <div className="flex items-center justify-between">
+          <Logo />
+          <LangToggle path={props.pagePath} lang={lang} />
+        </div>
+        <section className="mt-10 text-center">
+          {mark ? (
+            <Image src={mark} alt="" width={96} height={96} unoptimized className="mx-auto size-24 rounded-full object-cover shadow-sm" />
+          ) : (
+            <span className="mx-auto grid size-24 place-items-center rounded-full font-serif text-4xl text-white shadow-sm" style={{ background: accent }} aria-hidden>
+              {props.sellerName.trim().charAt(0).toUpperCase() || "T"}
+            </span>
+          )}
+          <h1 className="mt-4 font-serif text-4xl leading-tight">{props.sellerName}</h1>
+          <p className={`mt-1 text-sm ${dark ? "text-white/70" : "text-muted"}`}>{props.username}{props.place ? ` · ${props.place}` : ""}</p>
+          {props.bio || hub.bioEs ? <p className="mx-auto mt-3 max-w-md text-base leading-7">{pick(lang, props.bio, hub.bioEs)}</p> : null}
+          {props.reviewAverage != null || props.followers > 0 ? (
+            <p className={`mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm ${dark ? "text-white/70" : "text-muted"}`}>
+              {props.reviewAverage != null ? (
+                <span className="inline-flex items-center gap-1.5"><Stars value={props.reviewAverage} /><span className="font-medium">{props.reviewAverage.toFixed(1)}</span><span>({props.reviewCount} {props.reviewCount === 1 ? t.review : t.reviewsPlural})</span></span>
+              ) : null}
+              {props.followers > 0 ? <span>{props.followers} {props.followers === 1 ? t.follower : t.followers}</span> : null}
+            </p>
+          ) : null}
+          {!props.owner ? (
+            props.signedIn ? (
+              <form action={toggleFollowSeller} className="mt-4">
+                <input type="hidden" name="seller" value={props.username} />
+                <input type="hidden" name="next" value={withLang(props.pagePath, lang)} />
+                <button className="inline-flex h-10 items-center rounded-full border border-line bg-white px-5 text-sm font-medium text-ink">{props.following ? t.following : t.follow}</button>
+              </form>
+            ) : (
+              <Link href={`/login?next=${encodeURIComponent(props.pagePath)}`} className="mt-4 inline-flex h-10 items-center rounded-full border border-line bg-white px-5 text-sm font-medium text-ink">{t.follow}</Link>
+            )
+          ) : null}
+        </section>
+
+        <nav className="mt-10 space-y-3" aria-label={props.sellerName}>
+          {props.products.map((product) => (
+            <Link key={product.id} href={withLang(`${props.pagePath}/${product.slug}`, lang)}
+              className={`flex min-h-[68px] items-center gap-4 border border-black/5 bg-white px-4 py-3 text-left shadow-[0_2px_14px_rgba(28,25,21,0.08)] transition hover:shadow-[0_6px_24px_rgba(28,25,21,0.14)] ${btn}`}>
+              {product.images[0] ? (
+                <Image src={product.images[0]} alt="" width={52} height={52} unoptimized={product.images[0].startsWith("/uploads/")} className="size-[52px] shrink-0 rounded-xl object-cover" />
+              ) : (
+                <span className="grid size-[52px] shrink-0 place-items-center rounded-xl text-white" style={{ background: accent }} aria-hidden>
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><circle cx="12" cy="8" r="4"/><path d="M12 12v9M8 21h8"/></svg>
+                </span>
+              )}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-base font-semibold text-ink">{pick(lang, product.title, product.titleEs)}</span>
+                <span className="mt-0.5 block text-sm text-muted">{listingPrice(product)} · {ctaLabel(product)}</span>
+              </span>
+              <span aria-hidden className="text-muted">›</span>
+            </Link>
+          ))}
+          {hub.links.map((link) => (
+            <a key={link.url + link.title} href={link.url} target="_blank" rel="noreferrer"
+              className={`flex min-h-[60px] items-center gap-4 border border-black/5 bg-white px-4 py-3 shadow-[0_2px_14px_rgba(28,25,21,0.08)] transition hover:shadow-[0_6px_24px_rgba(28,25,21,0.14)] ${btn}`}>
+              <span className="grid size-[44px] shrink-0 place-items-center rounded-xl bg-paper-deep text-ink" aria-hidden>↗</span>
+              <span className="flex-1 text-base font-semibold text-ink">{pick(lang, link.title, link.titleEs)}</span>
+              <span aria-hidden className="text-muted">›</span>
+            </a>
+          ))}
+          {hub.showFeedback ? (
+            <Link href={withLang(`${props.pagePath}/feedback`, lang)}
+              className={`flex min-h-[60px] items-center gap-4 border border-black/5 bg-white px-4 py-3 shadow-[0_2px_14px_rgba(28,25,21,0.08)] transition hover:shadow-[0_6px_24px_rgba(28,25,21,0.14)] ${btn}`}>
+              <span className="grid size-[44px] shrink-0 place-items-center rounded-xl text-white" style={{ background: accent }} aria-hidden>★</span>
+              <span className="flex-1 text-base font-semibold text-ink">{t.feedback}</span>
+              <span aria-hidden className="text-muted">›</span>
+            </Link>
+          ) : null}
+          {props.products.length === 0 && hub.links.length === 0 ? (
+            <p className={`text-center text-sm ${dark ? "text-white/70" : "text-muted"}`}>Nothing is published yet.</p>
+          ) : null}
+        </nav>
+
+        {socials.length > 0 ? (
+          <div className="mt-8 flex items-center justify-center gap-3">
+            {socials.map((s) => (
+              <a key={s.kind} href={s.url} target="_blank" rel="noreferrer" aria-label={s.label}
+                className={`grid size-11 place-items-center rounded-full border ${dark ? "border-white/25 text-white" : "border-line bg-white text-ink"}`}>
+                <SocialIcon kind={s.kind} />
+              </a>
+            ))}
+          </div>
+        ) : null}
+        <p className="mt-10 text-center">
+          <Link href={`${props.pagePath}?view=shop${lang === "es" ? "&lang=es" : ""}`} className={`text-sm underline-offset-4 hover:underline ${dark ? "text-white/70" : "text-muted"}`}>{t.viewShop}</Link>
+        </p>
+      </div>
+    </main>
+  );
+}
+
+function SocialIcon({ kind }: { kind: "instagram" | "facebook" | "tiktok" }) {
+  if (kind === "instagram") return (<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r="1" fill="currentColor" stroke="none"/></svg>);
+  if (kind === "facebook") return (<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M14 8h2.5V4.5H14A4.5 4.5 0 0 0 9.5 9v2H7v3.5h2.5V21H13v-6.5h2.5l.5-3.5h-3V9c0-.6.4-1 1-1Z"/></svg>);
+  return (<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M16.6 3c.4 2.2 1.8 3.6 4.1 3.8v3c-1.6 0-3-.5-4.1-1.3v6.3c0 3.4-2.4 5.7-5.6 5.7A5.5 5.5 0 0 1 5.5 15c0-3.2 2.6-5.6 6-5.4v3.1c-1.6-.3-3 .8-3 2.3 0 1.3 1 2.3 2.4 2.3 1.5 0 2.6-1.1 2.6-2.9V3h3.1Z"/></svg>);
+}
+
 function ShopPage({
   sellerName,
   username,
-  publicId,
   place,
   bio,
   followers,
@@ -248,7 +395,6 @@ function ShopPage({
 }: {
   sellerName: string;
   username: string;
-  publicId: string;
   place: string;
   bio: string;
   followers: number;
@@ -269,7 +415,7 @@ function ShopPage({
   const mark = businesses.find((business) => business.logo)?.logo ?? "";
   return (
     <main className="mx-auto w-full max-w-5xl px-5 py-6">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(sellerJsonLd({ name: sellerName, publicId, area: place })) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(sellerJsonLd({ name: sellerName, username, area: place })) }} />
       <header>
         <Logo />
       </header>
@@ -304,11 +450,9 @@ function ShopPage({
                 <span className="font-medium text-ink">{reviewAverage.toFixed(1)}</span>
                 <span>{reviewLabel}</span>
               </a>
-            ) : (
-              <a href="#reviews" className="hover:text-ink">No reviews yet</a>
-            )}
+            ) : null}
             <a href="#products" className="hover:text-ink">{productLabel}</a>
-            <span>{followerLabel}</span>
+            {followers > 0 ? <span>{followerLabel}</span> : null}
           </p>
           {bio ? <p className="mt-3 max-w-2xl text-sm leading-6">{bio}</p> : null}
           {businesses.length > 0 ? (
@@ -321,7 +465,7 @@ function ShopPage({
           <div className="mt-4 flex flex-wrap items-center gap-2">
             {owner ? null : signedIn ? (
               <form action={toggleFollowSeller}>
-                <input type="hidden" name="seller" value={publicId} />
+                <input type="hidden" name="seller" value={username} />
                 <input type="hidden" name="next" value={returnTo} />
                 <button className="inline-flex h-10 items-center rounded-full border border-line bg-white px-4 text-sm font-medium text-forest">
                   {following ? "Following" : "Follow"}
@@ -341,7 +485,7 @@ function ShopPage({
         </div>
       </section>
       <SellerStore
-        username={publicId}
+        username={username}
         listings={listings}
         reviews={reviews}
         reviewAverage={reviewAverage}
@@ -355,7 +499,6 @@ function ShopPage({
 function StaffPage({
   sellerName,
   username,
-  publicId,
   email,
   sellerUserId,
   suspended,
@@ -366,7 +509,6 @@ function StaffPage({
 }: {
   sellerName: string;
   username: string;
-  publicId: string;
   email: string;
   sellerUserId: string;
   suspended: boolean;
@@ -424,7 +566,7 @@ function StaffPage({
                   <p className="mt-1 text-sm text-muted">{listingPrice(product)}{product.demo ? " · Demo" : ""}</p>
                   <div className="mt-2 flex gap-4 text-sm">
                     <Link href={`/dashboard/products/${product.id}`} className="font-medium text-forest">Edit</Link>
-                    {live ? <Link href={`/${publicId}/${product.slug}`} className="font-medium text-forest">Open</Link> : null}
+                    {live ? <Link href={`/${username}/${product.slug}`} className="font-medium text-forest">Open</Link> : null}
                   </div>
                 </div>
               </li>
@@ -482,7 +624,7 @@ function shopListing(product: PublicProduct, like: { count: number; liked: boole
   };
 }
 
-function shopReview(review: ReviewRecord, publicId: string, liveSlugs: Set<string>): ShopReview {
+function shopReview(review: ReviewRecord, username: string, liveSlugs: Set<string>): ShopReview {
   return {
     id: review.id,
     name: review.displayName,
@@ -490,7 +632,7 @@ function shopReview(review: ReviewRecord, publicId: string, liveSlugs: Set<strin
     body: review.body,
     when: formatDate(review.createdAt),
     productTitle: review.productTitle,
-    productHref: review.productSlug && liveSlugs.has(review.productSlug) ? `/${publicId}/${review.productSlug}` : "",
+    productHref: review.productSlug && liveSlugs.has(review.productSlug) ? `/${username}/${review.productSlug}` : "",
     images: review.images,
   };
 }
@@ -568,9 +710,9 @@ function manageListing(product: Product, next: string, waiveFee: boolean) {
 
 export async function generateMetadata({ params }: { params: Promise<{ username: string }> }) {
   const { username } = await params;
-  const publicId = sellerPath(username);
-  if (!publicId) return { title: "Seller" };
-  const seller = await getPublicSeller(publicId);
+  const segment = sellerPath(username);
+  if (!segment) return { title: "Seller" };
+  const seller = await getPublicSeller(segment);
   if (!seller) return { title: "Seller" };
   return {
     title: seller.displayName,

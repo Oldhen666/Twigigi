@@ -32,8 +32,8 @@ export default async function Image({
   params: Promise<{ username: string; product: string }>;
 }) {
   const { username, product: slug } = await params;
-  const publicId = sellerPath(username, `/${slug}`);
-  const product = publicId ? await requireLiveTwig(await getPublicProduct(publicId, slug)) : null;
+  const segment = sellerPath(username, `/${slug}`);
+  const product = segment ? await requireLiveTwig(await getPublicProduct(segment, slug)) : null;
   const title = product?.title ?? "Twigigi";
   const price = product ? listingPrice(product) : "Pricing on request";
   const location = product?.location ?? "";

@@ -13,6 +13,10 @@ import { CheckoutForm } from "@/components/checkout-form";
 import { ProductFallback, Stage } from "@/components/stage";
 import { formatMoney, fulfillmentOptions } from "@/lib/format";
 import { resolveSelection } from "@/lib/variants";
+import { parseLang, pick, ui } from "@/lib/i18n";
+import { LangToggle } from "@/components/lang-toggle";
+import { SellerIdentityForProduct } from "@/components/seller-identity";
+import { effectivePriceCents, hasSalePrice } from "@/lib/sale-price";
 
 export function generateStaticParams() {
   return listedParams((cta) => cta === "buy" || cta === "file");
@@ -20,8 +24,8 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: { params: Promise<{ username: string; product: string }> }) {
   const { username, product } = await params;
-  const publicId = sellerPath(username, `/${product}/buy`);
-  const item = publicId ? await requireLiveTwig(await getPublicProduct(publicId, product)) : null;
+  const segment = sellerPath(username, `/${product}/buy`);
+  const item = segment ? await requireLiveTwig(await getPublicProduct(segment, product)) : null;
   return { title: item ? (item.cta === "file" ? `Get ${item.title}` : `Buy ${item.title}`) : "Buy", robots: { index: false, follow: false } };
 }
 
@@ -44,13 +48,17 @@ async function BuyDetails({
 }) {
   const { username, product: slug } = await params;
   const query = await searchParams;
-  const publicId = sellerPath(username, `/${slug}/buy`);
-  const product = publicId ? await requireLiveTwig(await getPublicProduct(publicId, slug)) : null;
+  const segment = sellerPath(username, `/${slug}/buy`);
+  const product = segment ? await requireLiveTwig(await getPublicProduct(segment, slug)) : null;
   if (!product || (product.cta !== "buy" && product.cta !== "file") || product.priceCents == null) notFound();
+  const lang = parseLang(typeof query.lang === "string" ? query.lang : null);
   const variantKey = typeof query.v === "string" ? query.v : "";
   const selection = resolveSelection(product, variantKey);
+  const originalSelection = resolveSelection({ ...product, salePriceCents: null }, variantKey);
   const missingOption = product.hasOptions && product.options.length > 0 && !selection;
-  const unit = selection?.priceCents ?? product.priceCents;
+  const unit = selection?.priceCents ?? effectivePriceCents(product.priceCents, product.salePriceCents ?? null) ?? product.priceCents;
+  const originalUnit = originalSelection?.priceCents ?? product.priceCents;
+  const onSale = hasSalePrice(product.priceCents, product.salePriceCents ?? null) && originalUnit > unit;
   const requested = Number(typeof query.qty === "string" ? query.qty : "1");
   const cap = product.quantityAvailable == null ? 20 : Math.min(20, product.quantityAvailable);
   const initialQuantity = Number.isInteger(requested) ? Math.min(Math.max(requested, 1), Math.max(cap, 1)) : 1;
@@ -60,7 +68,7 @@ async function BuyDetails({
     return (
       <Stage>
         <div className="bg-card px-5 py-6 sm:rounded-[28px]">
-          <Link href={`/${product.publicId}/${product.slug}`} className="text-sm text-muted">← {product.title}</Link>
+          <Link href={`/${product.username}/${product.slug}`} className="text-sm text-muted">← {product.title}</Link>
           <h1 className="mt-3 font-serif text-4xl">This file is not available</h1>
           <p className="mt-3 text-sm leading-6 text-muted">Twigigi is not offering this file. This does not delete a file hosted outside Twigigi, or a copy already downloaded.</p>
         </div>
@@ -73,18 +81,29 @@ async function BuyDetails({
   return (
     <Stage>
       <div className="bg-card px-5 py-6 sm:rounded-[28px] sm:shadow-[0_24px_80px_rgba(70,48,16,0.08)]">
-        <Link href={`/${product.publicId}/${product.slug}`} className="text-sm text-muted">
-          ← {product.title}
-        </Link>
-        <h1 className="mt-3 font-serif text-4xl">{product.cta === "file" ? product.buttonLabel || "Get the file" : product.buttonLabel || "Buy now"}</h1>
+        <div className="flex items-center justify-between gap-3">
+          <Link href={`/${product.username}/${product.slug}${lang === "es" ? "?lang=es" : ""}`} className="text-sm text-muted">
+            ← {pick(lang, product.title, product.titleEs)}
+          </Link>
+          <LangToggle path={`/${product.username}/${product.slug}/buy`} lang={lang} />
+        </div>
+        <div className="mt-4"><SellerIdentityForProduct product={product} lang={lang} /></div>
+        <h1 className="mt-4 font-serif text-4xl">{product.cta === "file" ? product.buttonLabel || "Get the file" : pick(lang, product.buttonLabel || ui(lang).order, product.buttonLabelEs)}</h1>
         {selection?.label ? <p className="mt-2 text-muted">{selection.label}</p> : null}
-        <p className="mt-2 font-serif text-2xl text-forest">{formatMoney(unit, product.currency)}</p>
+        {onSale ? (
+          <p className="mt-2 flex flex-wrap items-baseline gap-3">
+            <span className="font-serif text-2xl text-danger">{formatMoney(unit, product.currency)}</span>
+            <span className="text-base text-muted line-through">{formatMoney(originalUnit, product.currency)}</span>
+          </p>
+        ) : (
+          <p className="mt-2 font-serif text-2xl text-forest">{formatMoney(unit, product.currency)}</p>
+        )}
         {product.cta === "buy" && product.personalization.enabled && product.personalization.fields.length > 0 ? <p className="mt-2 text-sm text-muted">Add your personalization before payment.</p> : null}
         {product.quantityAvailable === 0 ? (
           <p className="mt-6 rounded-xl bg-paper-deep px-3 py-2 text-sm text-muted">This product is sold out.</p>
         ) : missingOption || (selection && !selection.available) ? (
           <p className="mt-6 text-sm text-muted">
-            <Link href={`/${product.publicId}/${product.slug}`} className="text-forest">
+            <Link href={`/${product.username}/${product.slug}`} className="text-forest">
               Choose an available option
             </Link>{" "}
             on the Twig.
@@ -108,6 +127,8 @@ async function BuyDetails({
               defaultEmail={account?.email ?? ""}
               buyerUpload={product.cta === "buy" && product.customProduct && product.buyerUpload}
               personalization={product.cta === "buy" ? product.personalization : null}
+              addons={product.cta === "buy" ? product.addons : []}
+              lang={lang}
               fileFeeBps={product.cta === "file" ? activePlanQuote(readDigitalSubscription(product.userId))?.feeBps ?? 0 : 0}
               payments={{
                 methods: fileMethods,

@@ -47,7 +47,7 @@ async function DashboardBody({
   const live = scopedProducts.filter((product) => isTwigLive(product)).length;
   const drafts = scopedProducts.filter((product) => product.status === "draft").length;
   const share = scopedProducts.find((product) => isTwigLive(product));
-  const shareUrl = share ? productUrl(user.publicId, share.slug) : "";
+  const shareUrl = share ? productUrl(user.username, share.slug) : "";
   const fresh = scopedProducts.length === 0;
   const waiting = scopedProducts.length > 0 && totalOrders === 0;
   const views = scopedProducts.reduce((sum, product) => sum + product.viewCount, 0);
@@ -310,7 +310,7 @@ async function DashboardBody({
                     card: (
                       <TwigCard
                         product={product}
-                        publicId={user.publicId}
+                        username={user.username}
                         acting={acting}
                         canDelete={product.status === "deactivated" || (product.status === "draft" && !productHasActivity(product.id))}
                         returnTo={`/dashboard?cta=${selected.id}&section=twigs`}

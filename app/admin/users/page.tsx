@@ -89,7 +89,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                       <button className="text-forest">Save name</button>
                     </form>
                     <p className="text-muted">{user.username}{user.suspended ? " · Suspended" : ""}</p>
-                    <Link href={`/${user.publicId}`} className="text-forest">twigigi.com/{user.publicId}</Link>
+                    <Link href={`/${user.username}`} className="text-forest">twigigi.com/{user.username}</Link>
                     {yours ? null : (
                       <form action={enterSellerAccount} className="mt-2">
                         <input type="hidden" name="id" value={user.id} />

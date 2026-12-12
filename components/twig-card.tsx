@@ -16,14 +16,14 @@ const pill = "inline-flex h-9 items-center rounded-full border border-line bg-wh
 
 export function TwigCard({
   product,
-  publicId,
+  username,
   acting,
   canDelete,
   selectable = false,
   returnTo = "/dashboard/twigs",
 }: {
   product: Product;
-  publicId: string;
+  username: string;
   acting: boolean;
   canDelete: boolean;
   selectable?: boolean;
@@ -32,7 +32,7 @@ export function TwigCard({
   const live = isTwigLive(product);
   const ending = live && Boolean(product.deactivatesAt);
   const restricted = product.moderationStatus === "restricted";
-  const url = productUrl(publicId, product.slug);
+  const url = productUrl(username, product.slug);
   const paused = product.billingStatus === "paused";
   const badge = restricted ? "Restricted" : paused ? "Paused" : product.status === "deactivated" ? "Inactive" : ending ? "Ending" : live ? "Live" : "Draft";
   const free = product.feeExempt;

@@ -5,8 +5,8 @@ import { blankQuoteForm } from "@/lib/quote-form";
 import type { QuoteForm, QuoteFormQuestion } from "@/lib/types";
 import { ghostClass, inputClass } from "@/components/ui";
 
-const MAX_FIELDS = 8;
-const MAX_CHOICES = 12;
+const MAX_FIELDS = 20;
+const MAX_CHOICES = 16;
 const EXAMPLE_FIELD = "Can you describe the scope of your work?";
 const ANSWERS: { value: QuoteFormQuestion["answer"]; label: string }[] = [
   { value: "text", label: "Text" },
@@ -44,7 +44,7 @@ export function QuoteFormFields({ value, onChange }: { value?: QuoteForm | null;
     });
   }
 
-  const saved = { ...form, items: [], terms: form.terms.trim().slice(0, 1000) };
+  const saved = { ...form, items: [], terms: form.terms.trim().slice(0, 1000), termsEs: (form.termsEs ?? "").trim().slice(0, 1000) };
   const fileTaken = form.questions.some((question) => question.answer === "file");
 
   return (
@@ -89,6 +89,13 @@ export function QuoteFormFields({ value, onChange }: { value?: QuoteForm | null;
                   Remove
                 </button>
               </div>
+              <input
+                value={question.labelEs ?? ""}
+                onChange={(event) => updateQuestion(question.id, { labelEs: event.target.value.slice(0, 160) })}
+                placeholder="Pregunta en español (opcional)"
+                aria-label="Question in Spanish (optional)"
+                className={inputClass}
+              />
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
                 <label className="flex items-center gap-2 text-sm">
                   <input
@@ -127,6 +134,18 @@ export function QuoteFormFields({ value, onChange }: { value?: QuoteForm | null;
                         }
                         placeholder="Option"
                         aria-label={`Option ${choiceIndex + 1}`}
+                        className={inputClass}
+                      />
+                      <input
+                        value={question.choicesEs?.[choiceIndex] ?? ""}
+                        onChange={(event) => {
+                          const choicesEs = [...(question.choicesEs ?? [])];
+                          while (choicesEs.length < question.choices.length) choicesEs.push("");
+                          choicesEs[choiceIndex] = event.target.value.slice(0, 80);
+                          updateQuestion(question.id, { choicesEs });
+                        }}
+                        placeholder="Opción en español"
+                        aria-label={`Option ${choiceIndex + 1} in Spanish`}
                         className={inputClass}
                       />
                       {question.choices.length > 1 ? (
@@ -186,6 +205,17 @@ export function QuoteFormFields({ value, onChange }: { value?: QuoteForm | null;
         />
         <span className="mt-1 block text-sm text-muted">Shown on the form and after the customer sends it. Leave blank for the standard reply notice.</span>
       </label>
+      <label className="mt-4 block">
+        <span className="text-sm font-medium">Mensaje en español (opcional)</span>
+        <textarea
+          value={form.termsEs ?? ""}
+          onChange={(event) => setForm({ ...form, termsEs: event.target.value.slice(0, 1000) })}
+          rows={3}
+          maxLength={1000}
+          placeholder="Responderemos dentro de 24 a 48 horas para confirmar la fecha y el depósito."
+          className={`${inputClass} mt-2 h-auto py-3`}
+        />
+      </label>
     </section>
   );
 
@@ -215,11 +245,11 @@ function editorForm(value?: QuoteForm | null): QuoteForm {
 }
 
 function exampleQuestion(id: string): QuoteForm["questions"][number] {
-  return { id, label: EXAMPLE_FIELD, required: false, answer: "text", choices: [] };
+  return { id, label: EXAMPLE_FIELD, labelEs: "", required: false, answer: "text", choices: [], choicesEs: [] };
 }
 
 function blankQuestion(id: string): QuoteForm["questions"][number] {
-  return { id, label: "", required: false, answer: "text", choices: [] };
+  return { id, label: "", labelEs: "", required: false, answer: "text", choices: [], choicesEs: [] };
 }
 
 function readyQuestion(question: QuoteForm["questions"][number]): QuoteForm["questions"][number] {
@@ -230,6 +260,8 @@ function readyQuestion(question: QuoteForm["questions"][number]): QuoteForm["que
   return {
     id: question.id,
     label: question.label,
+    labelEs: question.labelEs ?? "",
+    choicesEs: question.choicesEs ?? [],
     required: question.required === true,
     answer,
     choices: answer === "checks" || answer === "choice" ? (choices.length > 0 ? choices : [""]) : [],

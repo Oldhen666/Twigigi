@@ -1,4 +1,5 @@
 import { listingFeeCents } from "./billing";
+import { feeExemptActive } from "./fee-exempt";
 import { businessDate, dateKey, formatBillingDate } from "./billing-calendar";
 
 const UNPAID = new Set(["pending", "accrued", "due", "recorded", "processing"]);
@@ -20,6 +21,7 @@ export type ListingChargeSource = {
   cta: string;
   currency: string;
   feeExempt: boolean;
+  feeExemptUntil?: string;
   paidUntil: string;
   anchorDay: number;
   status: string;
@@ -73,21 +75,21 @@ function dueKey(bill: ListingChargeBill) {
   return batchKeyFrom(bill.dueAt) || batchKeyFrom(bill.periodKey);
 }
 
-export function listingChargeView(input: { listings: ListingChargeSource[]; bills: ListingChargeBill[]; coveredProductIds?: string[] }): ListingChargeCurrency[] {
+export function listingChargeView(input: { listings: ListingChargeSource[]; bills: ListingChargeBill[]; coveredProductIds?: string[]; now?: Date }): ListingChargeCurrency[] {
   const currencies = new Set<string>();
   for (const listing of input.listings) if (listing.currency) currencies.add(listing.currency);
   for (const bill of input.bills) if (bill.currency) currencies.add(bill.currency);
   const covered = new Set(input.coveredProductIds ?? []);
-  return [...currencies].sort().map((currency) => buildCurrency(currency, input.listings, input.bills, covered));
+  return [...currencies].sort().map((currency) => buildCurrency(currency, input.listings, input.bills, covered, input.now));
 }
 
-function buildCurrency(currency: string, listings: ListingChargeSource[], bills: ListingChargeBill[], covered: Set<string>): ListingChargeCurrency {
+function buildCurrency(currency: string, listings: ListingChargeSource[], bills: ListingChargeBill[], covered: Set<string>, now?: Date): ListingChargeCurrency {
   const ownListings = listings.filter((listing) => listing.currency === currency);
   const ownBills = bills.filter((bill) => bill.currency === currency);
   const ids = new Set(ownListings.map((listing) => listing.id));
   for (const bill of ownBills) ids.add(bill.productId);
   const rows = [...ids]
-    .map((id) => toRow(currency, id, ownListings, ownBills, covered.has(id)))
+    .map((id) => toRow(currency, id, ownListings, ownBills, covered.has(id), now))
     .sort((left, right) => left.title.localeCompare(right.title));
   return {
     currency,
@@ -96,7 +98,7 @@ function buildCurrency(currency: string, listings: ListingChargeSource[], bills:
   };
 }
 
-function toRow(currency: string, productId: string, listings: ListingChargeSource[], bills: ListingChargeBill[], coveredByPlan: boolean): ListingChargeRow {
+function toRow(currency: string, productId: string, listings: ListingChargeSource[], bills: ListingChargeBill[], coveredByPlan: boolean, now?: Date): ListingChargeRow {
   const listing = listings.find((item) => item.id === productId);
   const title = listing?.title || bills.find((bill) => bill.productId === productId)?.title || "Removed Twig";
   const cta = listing?.cta || "";
@@ -106,7 +108,7 @@ function toRow(currency: string, productId: string, listings: ListingChargeSourc
   const quotes = bills.filter((bill) => bill.productId === productId && bill.kind === "quote" && unpaid(bill));
   const nextBill = listingBills[0];
   const upcoming = listing ? scheduled(listing) : "";
-  const waived = Boolean(listing?.feeExempt) && !nextBill;
+  const waived = Boolean(listing && feeExemptActive(listing.feeExempt, listing.feeExemptUntil, now)) && !nextBill;
   const nextFeeCents = nextBill
     ? nextBill.amountCents
     : waived || !listing

@@ -17,8 +17,8 @@ export async function generateMetadata({
   params: Promise<{ username: string; product: string }>;
 }): Promise<Metadata> {
   const { username, product } = await params;
-  const publicId = sellerPath(username, `/${product}`);
-  const item = publicId ? await requireLiveTwig(await getPublicProduct(publicId, product)) : null;
+  const segment = sellerPath(username, `/${product}`);
+  const item = segment ? await requireLiveTwig(await getPublicProduct(segment, product)) : null;
   if (!item) return { title: "Twig" };
   const description = descriptionPlain(item.description).slice(0, 180);
   const price = item.cta === "quote" || item.priceCents != null ? listingPrice(item) : null;
@@ -27,11 +27,11 @@ export async function generateMetadata({
   return {
     title: item.title,
     description,
-    alternates: { canonical: `/${item.publicId}/${item.slug}` },
+    alternates: { canonical: `/${item.username}/${item.slug}` },
     openGraph: {
       title: socialTitle,
       description,
-      url: `/${item.publicId}/${item.slug}`,
+      url: `/${item.username}/${item.slug}`,
       ...(catalogProduct ? {} : { type: "website" as const }),
     },
     twitter: {
@@ -44,12 +44,14 @@ export async function generateMetadata({
 
 export default function Page({
   params,
+  searchParams,
 }: {
   params: Promise<{ username: string; product: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   return (
     <Suspense fallback={<ProductFallback />}>
-      <ProductView params={params} />
+      <ProductView params={params} searchParams={searchParams} />
     </Suspense>
   );
 }

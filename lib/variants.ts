@@ -1,4 +1,5 @@
 import type { ProductOption, ProductVariant } from "@/lib/types";
+import { effectiveVariantPriceCents } from "@/lib/sale-price";
 
 export const MAX_OPTIONS = 3;
 export const MAX_VALUES = 5;
@@ -90,11 +91,14 @@ export function resolveSelection(
     options: ProductOption[];
     variants: ProductVariant[];
     priceCents: number | null;
+    salePriceCents?: number | null;
   },
   key: string,
 ) {
+  const effective = (cents: number | null) =>
+    cents == null ? null : effectiveVariantPriceCents(cents, product.priceCents, product.salePriceCents ?? null);
   if (!product.hasOptions || product.options.length === 0) {
-    return { priceCents: product.priceCents, label: "", sku: "", available: true };
+    return { priceCents: effective(product.priceCents), label: "", sku: "", available: true };
   }
   const values = key.split(KEY_SEP);
   const match = optionCombinations(product.options).find(
@@ -103,11 +107,11 @@ export function resolveSelection(
   if (!match) return null;
   const label = match.join(" / ");
   if (product.samePrice) {
-    return { priceCents: product.priceCents, label, sku: "", available: true };
+    return { priceCents: effective(product.priceCents), label, sku: "", available: true };
   }
   const stored = product.variants.find((item) => item.key === variantKey(match));
   return {
-    priceCents: stored?.priceCents ?? product.priceCents,
+    priceCents: effective(stored?.priceCents ?? product.priceCents),
     label,
     sku: stored?.sku ?? "",
     available: stored ? stored.available : true,
@@ -120,6 +124,7 @@ export function readBuyOffer(input: {
   optionsJson: string;
   variantsJson: string;
   priceCents: number | null;
+  salePriceCents?: number | null;
   publishing: boolean;
 }) {
   const errors: Record<string, string> = {};
@@ -169,7 +174,11 @@ export function readBuyOffer(input: {
   }
   const variants = normalizeVariants(options, parsedVariants, input.priceCents ?? 0);
   if (input.publishing && !input.samePrice && variants.length > 0) {
-    if (variants.some((item) => item.priceCents < 50)) {
+    if (
+      variants.some(
+        (item) => effectiveVariantPriceCents(item.priceCents, input.priceCents, input.salePriceCents ?? null) < 50,
+      )
+    ) {
       errors.variants = "Each combination needs a price of at least $0.50.";
     } else if (variants.every((item) => !item.available)) {
       errors.variants = "Leave at least one combination available.";

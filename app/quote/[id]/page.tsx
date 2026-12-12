@@ -27,7 +27,7 @@ async function QuoteView({ params }: { params: Promise<{ id: string }> }) {
   const replied = Boolean(quote.offerSentAt && quote.offerKind && product);
   const sentAt = quote.offerSentAt ? Date.parse(quote.offerSentAt) : Number.NaN;
   const expired = replied && Number.isFinite(sentAt) && quote.offerValidDays > 0 && Date.now() > sentAt + quote.offerValidDays * 24 * 60 * 60 * 1000;
-  const listing = `/${quote.publicId}/${quote.productSlug}`;
+  const listing = `/${quote.username}/${quote.productSlug}`;
   const signup = `/signup?email=${encodeURIComponent(quote.email)}&next=${encodeURIComponent("/orders")}`;
   return (
     <Stage>

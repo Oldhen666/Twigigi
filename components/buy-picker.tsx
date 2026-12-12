@@ -5,6 +5,7 @@ import { useState } from "react";
 import { addCartItem } from "@/components/add-to-cart";
 import { useReportBalloonSelection } from "@/components/balloon-demo";
 import { formatMoney } from "@/lib/format";
+import { hasSalePrice, salePercent } from "@/lib/sale-price";
 import type { ProductOption, ProductVariant } from "@/lib/types";
 import { resolveSelection, variantKey } from "@/lib/variants";
 
@@ -41,6 +42,7 @@ export function BuyPicker({
   slug,
   currency,
   priceCents,
+  salePriceCents = null,
   buttonLabel,
   options,
   variants,
@@ -56,6 +58,7 @@ export function BuyPicker({
   slug: string;
   currency: string;
   priceCents: number;
+  salePriceCents?: number | null;
   buttonLabel: string;
   options: ProductOption[];
   variants: ProductVariant[];
@@ -72,7 +75,11 @@ export function BuyPicker({
   const cap = quantityAvailable == null ? 20 : Math.min(20, quantityAvailable);
   const [quantity, setQuantity] = useState(1);
   const selection = resolveSelection(
-    { hasOptions: true, samePrice, options, variants, priceCents },
+    { hasOptions: true, samePrice, options, variants, priceCents, salePriceCents },
+    variantKey(selected),
+  );
+  const originalSelection = resolveSelection(
+    { hasOptions: true, samePrice, options, variants, priceCents, salePriceCents: null },
     variantKey(selected),
   );
   const soldOut = cap < 1;
@@ -94,7 +101,7 @@ export function BuyPicker({
           const prices = option.values.map((value) => {
             const next = selected.map((item, itemIndex) => (itemIndex === index ? value : item));
             return resolveSelection(
-              { hasOptions: true, samePrice, options, variants, priceCents },
+              { hasOptions: true, samePrice, options, variants, priceCents, salePriceCents },
               variantKey(next),
             )?.priceCents ?? null;
           });
@@ -158,7 +165,17 @@ export function BuyPicker({
             </div>
           </div>
         )}
-        <p className="font-serif text-3xl text-forest">{formatMoney(unit, currency)}</p>
+        {hasSalePrice(priceCents, salePriceCents) && originalSelection?.priceCents != null && originalSelection.priceCents > unit ? (
+          <p className="flex flex-wrap items-baseline gap-3">
+            <span className="font-serif text-3xl text-danger">{formatMoney(unit, currency)}</span>
+            <span className="text-lg text-muted line-through">{formatMoney(originalSelection.priceCents, currency)}</span>
+            <span className="rounded-full bg-red-50 px-2 py-0.5 text-sm font-medium text-danger">
+              Save {salePercent(priceCents, salePriceCents)}%
+            </span>
+          </p>
+        ) : (
+          <p className="font-serif text-3xl text-forest">{formatMoney(unit, currency)}</p>
+        )}
       </div>
       {children}
       <div className="sticky bottom-0 z-10 -mx-5 mt-4 border-t border-line bg-card/95 px-4 py-3 backdrop-blur">
@@ -171,7 +188,7 @@ export function BuyPicker({
             type="button"
             onClick={() => {
               addCartItem(cartPublicId, { productId, variantKey: variantKey(selected), quantity }, Math.max(cap, 1));
-              window.location.assign(`/${cartPublicId}/cart`);
+              window.location.assign(`/${username}/cart`);
             }}
             className="flex h-14 w-full items-center justify-center rounded-2xl bg-forest text-lg text-card"
           >

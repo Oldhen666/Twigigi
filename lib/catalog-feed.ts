@@ -1,6 +1,6 @@
 import { productUrl } from "@/lib/format";
 import { descriptionPlain } from "@/lib/rich-text";
-import { absoluteAsset, catalogPrice, feedAvailability, startingPriceCents } from "@/lib/listing-meta";
+import { absoluteAsset, catalogPrice, feedAvailability, regularStartingPriceCents, startingPriceCents } from "@/lib/listing-meta";
 import type { PublicProduct } from "@/lib/types";
 
 export type FeedRow = {
@@ -10,18 +10,20 @@ export type FeedRow = {
   availability: "in stock" | "out of stock";
   condition: "new";
   price: string;
+  sale_price: string;
   link: string;
   image_link: string;
   brand: string;
 };
 
-const COLUMNS = ["id", "title", "description", "availability", "condition", "price", "link", "image_link", "brand"] as const;
+const COLUMNS = ["id", "title", "description", "availability", "condition", "price", "sale_price", "link", "image_link", "brand"] as const;
 
 export function buyFeedRows(products: PublicProduct[]): FeedRow[] {
   const rows: FeedRow[] = [];
   for (const product of products) {
     if (product.cta !== "buy") continue;
     const cents = startingPriceCents(product);
+    const regularCents = regularStartingPriceCents(product);
     const image = product.images[0];
     if (cents == null || !image) continue;
     rows.push({
@@ -30,8 +32,9 @@ export function buyFeedRows(products: PublicProduct[]): FeedRow[] {
       description: descriptionPlain(product.description).replace(/\s+/g, " ").trim(),
       availability: feedAvailability(product),
       condition: "new",
-      price: catalogPrice(cents, product.currency),
-      link: productUrl(product.publicId, product.slug),
+      price: catalogPrice(regularCents ?? cents, product.currency),
+      sale_price: regularCents != null && cents < regularCents ? catalogPrice(cents, product.currency) : "",
+      link: productUrl(product.username, product.slug),
       image_link: absoluteAsset(image),
       brand: product.displayName.trim() || product.brand.trim(),
     });
@@ -66,6 +69,7 @@ export function feedXml(rows: FeedRow[], seller: { name: string; url: string }) 
       <g:availability>${xml(row.availability)}</g:availability>
       <g:condition>${row.condition}</g:condition>
       <g:price>${xml(row.price)}</g:price>
+      ${row.sale_price ? `<g:sale_price>${xml(row.sale_price)}</g:sale_price>` : ""}
       <g:link>${xml(row.link)}</g:link>
       <g:image_link>${xml(row.image_link)}</g:image_link>
       <g:brand>${xml(row.brand)}</g:brand>

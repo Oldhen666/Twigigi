@@ -1,9 +1,11 @@
 import { appUrl } from "@/lib/format";
+import { effectivePriceCents, effectiveVariantPriceCents } from "@/lib/sale-price";
 import { quotePriceFromProduct, quotePriceReady } from "@/lib/quote-price";
 import { descriptionPlain } from "@/lib/rich-text";
 
 type PriceSource = {
   priceCents: number | null;
+  salePriceCents?: number | null;
   samePrice?: boolean;
   variants?: { priceCents: number; available?: boolean }[];
 };
@@ -16,6 +18,18 @@ type StockSource = {
 };
 
 export function startingPriceCents(product: PriceSource) {
+  const sale = product.salePriceCents ?? null;
+  if (product.samePrice === false) {
+    const prices = (product.variants ?? [])
+      .filter((item) => item.available !== false && Number.isInteger(item.priceCents) && item.priceCents > 0)
+      .map((item) => effectiveVariantPriceCents(item.priceCents, product.priceCents, sale));
+    if (prices.length > 0) return Math.min(...prices);
+  }
+  const effective = effectivePriceCents(product.priceCents, sale);
+  return effective != null && effective > 0 ? effective : null;
+}
+/** Starting price before any sale, for feeds that show both prices. */
+export function regularStartingPriceCents(product: PriceSource) {
   if (product.samePrice === false) {
     const prices = (product.variants ?? [])
       .filter((item) => item.available !== false && Number.isInteger(item.priceCents) && item.priceCents > 0)
@@ -108,7 +122,7 @@ export function serviceJsonLd(product: {
   quotePriceMaxCents: number | null;
   quotePriceUnit: string;
   quotePriceUnitCustom: string;
-  publicId: string;
+  username: string;
   providerName: string;
 }, canonical: string) {
   const price = quotePriceFromProduct(product);
@@ -130,19 +144,19 @@ export function serviceJsonLd(product: {
     provider: {
       "@type": "LocalBusiness",
       name: product.providerName,
-      url: `${appUrl()}/${product.publicId}`,
+      url: `${appUrl()}/${product.username}`,
     },
     areaServed: product.location.trim() || undefined,
     offers: specification ? { "@type": "Offer", url: canonical, priceSpecification: specification } : undefined,
   };
 }
 
-export function sellerJsonLd(seller: { name: string; publicId: string; area: string }) {
+export function sellerJsonLd(seller: { name: string; username: string; area: string }) {
   return {
     "@context": "https://schema.org",
     "@type": "LocalBusiness",
     name: seller.name,
-    url: `${appUrl()}/${seller.publicId}`,
+    url: `${appUrl()}/${seller.username}`,
     areaServed: seller.area.trim() || undefined,
   };
 }

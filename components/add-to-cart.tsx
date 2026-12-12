@@ -43,6 +43,7 @@ export function addCartItem(publicId: string, item: CartItem, cap: number) {
 
 export function AddToCart({
   publicId,
+  username,
   productId,
   variantKey = "",
   quantity = 1,
@@ -50,6 +51,7 @@ export function AddToCart({
   label,
 }: {
   publicId: string;
+  username: string;
   productId: string;
   variantKey?: string;
   quantity?: number;
@@ -61,7 +63,7 @@ export function AddToCart({
       type="button"
       onClick={() => {
         addCartItem(publicId, { productId, variantKey, quantity }, cap);
-        window.location.assign(`/${publicId}/cart`);
+        window.location.assign(`/${username}/cart`);
       }}
       className="flex h-14 w-full items-center justify-center rounded-2xl bg-forest text-lg text-card"
     >

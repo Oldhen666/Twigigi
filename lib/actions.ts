@@ -21,6 +21,8 @@ import { deliverPaidFile, sendPaymentConfirmed } from "@/lib/file-delivery";
 import { acceptNote, notifyBuyer, readyNote } from "@/lib/order-notices";
 import { fulfillmentDone, sellerBulkActions, shipsToBuyer, type SellerBulkAction } from "@/lib/order-flow";
 import { parseFileLinks } from "@/lib/files";
+import { normalizeAddons, selectAddons, addonsTotalCents } from "@/lib/addons";
+import { normalizeHub } from "@/lib/hub";
 import { addProof, answerFromBuyer, decideProof, emptyPersonalization, emptySnapshot, legacyUploadPersonalization, personalizationFromSeller, PERSONALIZATION_FILE_LIMIT } from "@/lib/personalization";
 import { descriptionPlain, storedDescription } from "@/lib/rich-text";
 import { resolveUpload, uploadDirectory } from "@/lib/uploads";
@@ -152,6 +154,9 @@ import {
   stageBuyPlan,
   stageSellerCollection,
   setListingFeeExempt,
+  grantFeeExemptionMonths,
+  saveHubSettings,
+  insertFeedback,
   setQuoteFeeExempt,
   recordTwigBill,
   holdAsDraft,
@@ -192,6 +197,7 @@ import {
   orderAmount,
   readCta,
   RESERVED_USERNAMES,
+  USERNAME_PATTERN,
   safeNext,
   slugify,
   SRC_COOKIE,
@@ -208,6 +214,7 @@ import { quotePriceFromForm } from "@/lib/quote-price";
 import { cancelFeeIntent, createBillingSetupSession, createDigitalStripeCheckout, createStripeConnectLink, createStripePayoutLink, getStripe, publicStripeError, retrieveFeeIntent } from "@/lib/stripe";
 import { DIGITAL_FILE_CATEGORY, categoryProblem, resolveCategory } from "@/lib/categories";
 import { readBuyOffer, resolveSelection } from "@/lib/variants";
+import { salePriceProblem } from "@/lib/sale-price";
 
 function fieldErrors(error: z.ZodError) {
   const out: Record<string, string> = {};
@@ -259,7 +266,7 @@ const signupSchema = z.object({
     .string()
     .trim()
     .toLowerCase()
-    .regex(/^[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])$/, "Use 3–30 letters, numbers, or hyphens."),
+    .regex(USERNAME_PATTERN, "Use 3–30 letters, numbers, hyphens, or underscores."),
   email: z.string().trim().toLowerCase().email("Enter a valid email."),
   password: z.string().min(8, "Use at least 8 characters.").max(72),
 });
@@ -366,7 +373,7 @@ function accountHome(userId: string) {
 
 function claimPublicUsername(userId: string, raw: string): FormState {
   const parsed = signupSchema.shape.username.safeParse(raw);
-  if (!parsed.success) return { fieldErrors: { username: "Use 3–30 letters, numbers, or hyphens." } };
+  if (!parsed.success) return { fieldErrors: { username: "Use 3–30 letters, numbers, hyphens, or underscores." } };
   if (RESERVED_USERNAMES.has(parsed.data) || isPrivateUsername(parsed.data)) {
     return { fieldErrors: { username: "That username is reserved." } };
   }
@@ -591,6 +598,7 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
   const connectStripe = text(formData, "connectStripe") === "1" && cta === "file";
   const priced = cta === "buy" || cta === "file";
   const price = cta === "quote" ? null : parseMoney(text(formData, "price"));
+  const salePrice = cta === "quote" ? null : parseMoney(text(formData, "salePrice"));
   const quotePricing = cta === "quote" ? quotePriceFromForm(formData, saleCurrency({ cta, location }), intent !== "draft") : null;
   const deliveryRadius = parseWhole(text(formData, "deliveryRadiusKm"));
   const deliveryFee = parseMoney(text(formData, "deliveryFee"));
@@ -623,6 +631,11 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
         : `Add ${remaining} more character${remaining === 1 ? "" : "s"} (at least 10).`;
   }
   if (price === "invalid") errors.price = "Enter a price like 128 or 128.50.";
+  if (salePrice === "invalid") errors.salePrice = "Enter a sale price like 99 or 99.50.";
+  else if (typeof price === "number" && typeof salePrice === "number") {
+    const problem = salePriceProblem(price, salePrice);
+    if (problem) errors.salePrice = problem;
+  }
   if (quotePricing) Object.assign(errors, quotePricing.errors);
   if (deliveryRadius === "invalid") errors.deliveryRadiusKm = "Enter a radius in kilometres.";
   if (deliveryFee === "invalid") errors.deliveryFee = "Enter a delivery fee like 18 or 0.";
@@ -672,6 +685,7 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
           optionsJson: text(formData, "optionsJson"),
           variantsJson: text(formData, "variantsJson"),
           priceCents: typeof price === "number" ? price : null,
+          salePriceCents: typeof salePrice === "number" ? salePrice : null,
           publishing: intent === "publish",
         })
       : { hasOptions: false, samePrice: true, options: [], variants: [], errors: {} as Record<string, string> };
@@ -882,6 +896,7 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
     category: chosenCategory?.itemId ?? "",
     description: savedDescription,
     priceCents: quotePricing ? quotePricing.price.amountCents : typeof savedPrice === "number" ? savedPrice : null,
+    salePriceCents: quotePricing || cta === "quote" ? null : typeof salePrice === "number" ? salePrice : null,
     quotePriceMode: quotePricing?.price.mode ?? "",
     quotePriceMaxCents: quotePricing?.price.mode === "range" ? quotePricing.price.maxCents : null,
     quotePriceUnit: quotePricing && quotePricing.price.mode !== "custom" ? quotePricing.price.unit : "",
@@ -934,6 +949,11 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
     sellerContact: priced ? sellerContact : "",
     fileLinks: parsedLinks.links,
     filePassword,
+    addons: cta === "buy" ? normalizeAddons(readJson(text(formData, "addonsJson"))) : [],
+    titleEs: text(formData, "titleEs").trim().slice(0, 160),
+    descriptionEs: text(formData, "descriptionEs").trim().slice(0, 5000),
+    buttonLabelEs: text(formData, "buttonLabelEs").trim().slice(0, 60),
+    pickupNoteEs: text(formData, "pickupNoteEs").trim().slice(0, 1000),
   };
 
   let savedProductId = existing?.id ?? newId("prd");
@@ -990,9 +1010,9 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
     });
   }
 
-  if (existing && existing.slug !== slug) updateTag(productTag(owner.publicId, existing.slug));
-  updateTag(productTag(owner.publicId, slug));
-  updateTag(sellerTag(owner.publicId));
+  if (existing && existing.slug !== slug) updateTag(productTag(owner.username, existing.slug));
+  updateTag(productTag(owner.username, slug));
+  updateTag(sellerTag(owner.username));
   if (cta === "quote") {
     const skipped = text(formData, "profileSkipped") === "1";
     let businessLogo = "";
@@ -1052,12 +1072,12 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
   if (publishingNewFile) {
     const claimed = claimDigitalFilePublish(savedProductId, owner.id);
     if (!claimed.ok) return { error: digitalPublishMessage(claimed), ...sessionStamp };
-    redirect(`/${owner.publicId}/${slug}`);
+    redirect(`/${owner.username}/${slug}`);
   }
   if (publishingNewBuy) {
     const claimed = claimBuyNowPublish(savedProductId, owner.id);
     if (!claimed.ok) redirect(`/dashboard/buy?draft=${encodeURIComponent(savedProductId)}&notice=${claimed.reason}`);
-    redirect(`/${owner.publicId}/${slug}`);
+    redirect(`/${owner.username}/${slug}`);
   }
   if (input.status === "published" && (!existing || existing.status !== "published")) {
     const cents = listingFeeCents(input.cta, Boolean(existing?.feeExempt));
@@ -1070,20 +1090,20 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
       redirect(`/dashboard/products/${savedProductId}?saved=1`);
     }
   }
-  if (input.status === "published") redirect(`/${owner.publicId}/${slug}`);
+  if (input.status === "published") redirect(`/${owner.username}/${slug}`);
   if (existing?.status === "published") redirect(`/dashboard/products/${savedProductId}?saved=1`);
   const requestedStep = text(formData, "editorStep");
   const editorStep = requestedStep === "2" || requestedStep === "3" || requestedStep === "4" ? requestedStep : "1";
   redirect(`/dashboard/products/${savedProductId}?saved=1&step=${editorStep}`);
 }
 
-function dropProduct(user: { id: string; publicId: string }, product: { id: string; userId: string; status: string; slug: string }) {
+function dropProduct(user: { id: string; username: string }, product: { id: string; userId: string; status: string; slug: string }) {
   if (product.userId !== user.id) return;
   if (product.status === "published") return;
   if (product.status === "draft" && productHasActivity(product.id)) return;
   if (product.status !== "draft" && product.status !== "deactivated") return;
   if (!deleteProduct(product.id, user.id)) return;
-  updateTag(productTag(user.publicId, product.slug));
+  updateTag(productTag(user.username, product.slug));
 }
 
 export async function removeProduct(formData: FormData) {
@@ -1096,7 +1116,7 @@ export async function removeProduct(formData: FormData) {
     redirect(`/dashboard/products/${product.id}?blocked=1`);
   }
   dropProduct(user, product);
-  updateTag(sellerTag(user.publicId));
+  updateTag(sellerTag(user.username));
   redirect("/dashboard");
 }
 
@@ -1107,7 +1127,7 @@ export async function removeProducts(formData: FormData) {
     const product = getProductById(id);
     if (product) dropProduct(user, product);
   }
-  updateTag(sellerTag(user.publicId));
+  updateTag(sellerTag(user.username));
   redirect("/dashboard");
 }
 
@@ -1118,15 +1138,15 @@ export async function deactivateProducts(formData: FormData) {
     const product = getProductById(id);
     if (!product || product.userId !== user.id || product.status !== "published") continue;
     deactivateNow(product.id, user.id);
-    updateTag(productTag(user.publicId, product.slug));
+    updateTag(productTag(user.username, product.slug));
   }
-  updateTag(sellerTag(user.publicId));
+  updateTag(sellerTag(user.username));
   redirect("/dashboard");
 }
 
-function rememberListingPayout(user: { publicId: string }, slugs: string[]) {
-  for (const slug of slugs) updateTag(productTag(user.publicId, slug));
-  updateTag(sellerTag(user.publicId));
+function rememberListingPayout(user: { username: string }, slugs: string[]) {
+  for (const slug of slugs) updateTag(productTag(user.username, slug));
+  updateTag(sellerTag(user.username));
 }
 
 export async function savePayoutDetails(formData: FormData) {
@@ -1384,8 +1404,8 @@ export async function publishBuyDraft(formData: FormData) {
   if (product.title.trim().length < 2 || product.images.length < 1) redirect(`/dashboard/products/${product.id}`);
   const claimed = claimBuyNowPublish(product.id, user.id);
   if (!claimed.ok) redirect(`/dashboard/buy?draft=${encodeURIComponent(product.id)}&notice=${claimed.reason === "no_plan" ? "waiting" : claimed.reason}`);
-  updateTag(productTag(user.publicId, product.slug));
-  updateTag(sellerTag(user.publicId));
+  updateTag(productTag(user.username, product.slug));
+  updateTag(sellerTag(user.username));
   redirect(`/dashboard/buy?draft=${encodeURIComponent(product.id)}&notice=published`);
 }
 
@@ -1398,8 +1418,8 @@ export async function publishBuyListing(formData: FormData) {
   if (activeBuyQuote(readBuySubscription(user.id))) {
     const claimed = claimBuyNowPublish(product.id, user.id);
     if (!claimed.ok) redirect(`/dashboard/buy?draft=${encodeURIComponent(product.id)}&notice=${claimed.reason}`);
-    updateTag(productTag(user.publicId, product.slug));
-    updateTag(sellerTag(user.publicId));
+    updateTag(productTag(user.username, product.slug));
+    updateTag(sellerTag(user.username));
     redirect(`/dashboard/buy?draft=${encodeURIComponent(product.id)}&notice=published`);
   }
   const back = `/dashboard/buy?draft=${encodeURIComponent(product.id)}&fee=listing`;
@@ -1416,8 +1436,8 @@ export async function publishBuyListing(formData: FormData) {
   }
   if (product.status === "deactivated") reactivateProduct(product.id, user.id);
   else publishDraft(product.id, user.id);
-  updateTag(productTag(user.publicId, product.slug));
-  updateTag(sellerTag(user.publicId));
+  updateTag(productTag(user.username, product.slug));
+  updateTag(sellerTag(user.username));
   redirect(`/dashboard/buy?draft=${encodeURIComponent(product.id)}&notice=published`);
 }
 
@@ -1470,8 +1490,8 @@ export async function payAndPublish(formData: FormData) {
     }
     const claimed = claimDigitalFilePublish(product.id, user.id);
     if (!claimed.ok) redirect(`/dashboard/digital?notice=${claimed.reason}`);
-    updateTag(productTag(user.publicId, product.slug));
-    updateTag(sellerTag(user.publicId));
+    updateTag(productTag(user.username, product.slug));
+    updateTag(sellerTag(user.username));
     redirect(back);
   }
   if (product.cta === "buy") {
@@ -1480,14 +1500,14 @@ export async function payAndPublish(formData: FormData) {
     }
     const claimed = claimBuyNowPublish(product.id, user.id);
     if (!claimed.ok) redirect(`/dashboard/buy?draft=${encodeURIComponent(product.id)}&notice=${claimed.reason}`);
-    updateTag(productTag(user.publicId, product.slug));
-    updateTag(sellerTag(user.publicId));
+    updateTag(productTag(user.username, product.slug));
+    updateTag(sellerTag(user.username));
     redirect(`/dashboard/buy?draft=${encodeURIComponent(product.id)}&notice=published`);
   }
   if (product.status === "deactivated" && listingStillPaid(product)) {
     resumePublished(product.id, user.id);
-    updateTag(productTag(user.publicId, product.slug));
-    updateTag(sellerTag(user.publicId));
+    updateTag(productTag(user.username, product.slug));
+    updateTag(sellerTag(user.username));
     redirect(back);
   }
   const waived = Boolean(acting) || product.feeExempt;
@@ -1502,8 +1522,8 @@ export async function payAndPublish(formData: FormData) {
   }
   if (product.status === "deactivated") reactivateProduct(product.id, user.id);
   else publishDraft(product.id, user.id);
-  updateTag(productTag(user.publicId, product.slug));
-  updateTag(sellerTag(user.publicId));
+  updateTag(productTag(user.username, product.slug));
+  updateTag(sellerTag(user.username));
   redirect(back);
 }
 
@@ -1513,8 +1533,8 @@ export async function scheduleDeactivation(formData: FormData) {
   const product = getProductById(text(formData, "id"));
   if (!product || product.userId !== user.id || product.status !== "published") redirect(back);
   deactivateNow(product.id, user.id);
-  updateTag(productTag(user.publicId, product.slug));
-  updateTag(sellerTag(user.publicId));
+  updateTag(productTag(user.username, product.slug));
+  updateTag(sellerTag(user.username));
   redirect(back);
 }
 
@@ -1526,23 +1546,23 @@ export async function reactivateTwig(formData: FormData) {
   if (product.cta === "file" && product.status === "deactivated") {
     const claimed = claimDigitalFilePublish(product.id, user.id);
     if (!claimed.ok) redirect(`/dashboard/digital?notice=${claimed.reason}`);
-    updateTag(productTag(user.publicId, product.slug));
-    updateTag(sellerTag(user.publicId));
+    updateTag(productTag(user.username, product.slug));
+    updateTag(sellerTag(user.username));
     redirect(back);
   }
   if (product.cta === "buy" && product.status === "deactivated") {
     const claimed = claimBuyNowPublish(product.id, user.id);
     if (!claimed.ok) redirect(`/dashboard/buy?draft=${encodeURIComponent(product.id)}&notice=${claimed.reason}`);
-    updateTag(productTag(user.publicId, product.slug));
-    updateTag(sellerTag(user.publicId));
+    updateTag(productTag(user.username, product.slug));
+    updateTag(sellerTag(user.username));
     redirect(`/dashboard/buy?draft=${encodeURIComponent(product.id)}&notice=published`);
   }
   if (product.status === "deactivated") {
     if (!listingStillPaid(product)) redirect(back);
     resumePublished(product.id, user.id);
   } else if (product.status === "published") clearDeactivatesAt(product.id, user.id);
-  updateTag(productTag(user.publicId, product.slug));
-  updateTag(sellerTag(user.publicId));
+  updateTag(productTag(user.username, product.slug));
+  updateTag(sellerTag(user.username));
   redirect(back);
 }
 
@@ -1665,10 +1685,16 @@ export async function placeOrder(_prev: FormState, formData: FormData): Promise<
   }
   const instructions = deliveryInstructions(formData, parsed.data.fulfillment);
   if (!instructions.ok) return { fieldErrors: instructions.fieldErrors };
-  const subtotal = selection.priceCents * parsed.data.quantity;
-  const amount = digital ? subtotal : orderAmount(selection.priceCents, parsed.data.quantity, parsed.data.fulfillment, product);
+  const addonLines = digital ? [] : selectAddons(product.addons, (name) => {
+    const v = formData.get(name);
+    return typeof v === "string" ? v : null;
+  });
+  const addonTotal = addonsTotalCents(addonLines);
+  const baseSubtotal = selection.priceCents * parsed.data.quantity;
+  const subtotal = baseSubtotal + addonTotal;
+  const amount = digital ? baseSubtotal : orderAmount(selection.priceCents, parsed.data.quantity, parsed.data.fulfillment, product);
   if (amount == null) return { error: "Could not calculate the total." };
-  const shipping = amount - subtotal;
+  const shipping = amount - baseSubtotal;
   const tax = 0;
   const total = subtotal + shipping + tax;
 
@@ -1699,6 +1725,7 @@ export async function placeOrder(_prev: FormState, formData: FormData): Promise<
       variantLabel: selection.label,
       fileLinks: digital ? product.fileLinks : [],
       filePassword: digital ? product.filePassword : "",
+      addons: addonLines,
     });
     setOrderChoices(orderId, choice.payment, choice.pickupWindow, instructions.note);
     if (customImages.length > 0) setOrderCustomImages(orderId, customImages);
@@ -1742,6 +1769,7 @@ export async function placeOrder(_prev: FormState, formData: FormData): Promise<
       `Email: ${parsed.data.email}`,
       parsed.data.phone ? `Phone: ${parsed.data.phone}` : null,
       `Quantity: ${parsed.data.quantity}`,
+      ...addonLines.map((line) => `Add-on: ${line.label} x${line.quantity} — ${formatMoney(line.subtotalCents, product.currency)}`),
       digital ? "Delivery: emailed automatically after PayPal or Stripe confirms the payment" : `Fulfillment: ${parsed.data.fulfillment}`,
       parsed.data.fulfillment === "pickup" && product.pickupNote.trim() ? `Pickup location: ${product.pickupNote.trim()}` : null,
       choice.pickupWindow ? `Pickup time: ${formatPickupChoice(choice.pickupWindow)}` : null,
@@ -2446,7 +2474,7 @@ export async function adminRemoveUser(formData: FormData) {
   if (user.role === "admin" && !listUsers().some((item) => item.role === "admin" && item.id !== user.id)) {
     redirect(`${next}?error=${encodeURIComponent("Keep at least one admin.")}`);
   }
-  let removed: { publicId: string; slugs: string[] } | null = null;
+  let removed: { username: string; slugs: string[] } | null = null;
   try {
     removed = deleteUserAccount(user.id);
   } catch (error) {
@@ -2459,11 +2487,11 @@ export async function adminRemoveUser(formData: FormData) {
     action: "remove_user",
     targetKind: "user",
     targetId: user.id,
-    note: user.publicId,
+    note: user.username,
     toStatus: "removed",
   });
-  updateTag(sellerTag(removed.publicId.toLowerCase()));
-  for (const slug of removed.slugs) updateTag(productTag(removed.publicId.toLowerCase(), slug.toLowerCase()));
+  updateTag(sellerTag(removed.username.toLowerCase()));
+  for (const slug of removed.slugs) updateTag(productTag(removed.username.toLowerCase(), slug.toLowerCase()));
   redirect(next);
 }
 
@@ -2481,7 +2509,7 @@ export async function setUserRole(formData: FormData) {
     redirect(`${next}?error=${encodeURIComponent("Keep at least one admin.")}`);
   }
   updateUserRole(user.id, role);
-  updateTag(sellerTag(user.publicId.toLowerCase()));
+  updateTag(sellerTag(user.username.toLowerCase()));
   redirect(next);
 }
 
@@ -3111,9 +3139,9 @@ export async function saveReview(_prev: FormState, formData: FormData): Promise<
     return { error: "This interaction already has a review." };
   }
   const seller = findUserById(interaction.sellerId);
-  if (seller) updateTag(sellerTag(seller.publicId));
+  if (seller) updateTag(sellerTag(seller.username));
   const product = getProductById(interaction.productId);
-  if (product && seller) updateTag(productTag(seller.publicId, product.slug));
+  if (product && seller) updateTag(productTag(seller.username, product.slug));
   return { saved: true };
 }
 
@@ -3171,7 +3199,7 @@ export async function updateSellerBio(_prev: FormState, formData: FormData): Pro
   const user = await requireUser();
   const bio = text(formData, "bio").trim().replace(/\s+/g, " ").slice(0, 280);
   updateUserBio(user.id, bio);
-  updateTag(sellerTag(user.publicId.toLowerCase()));
+  updateTag(sellerTag(user.username.toLowerCase()));
   return { next: safeNext(text(formData, "next")) };
 }
 
@@ -3179,8 +3207,11 @@ export async function updateAccountUsername(_prev: FormState, formData: FormData
   const user = await requireUser();
   const claimed = claimPublicUsername(user.id, text(formData, "username"));
   if (claimed.fieldErrors || claimed.error) return claimed;
-  updateTag(sellerTag(user.publicId.toLowerCase()));
-  return { next: safeNext(text(formData, "next")) };
+  const fresh = findUserById(user.id);
+  updateTag(sellerTag(user.username.toLowerCase()));
+  if (fresh) updateTag(sellerTag(fresh.username.toLowerCase()));
+  const next = safeNext(text(formData, "next"));
+  return { next: fresh && next === `/${user.username}` ? `/${fresh.username}` : next };
 }
 
 export async function updateAccountDisplayName(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -3188,7 +3219,7 @@ export async function updateAccountDisplayName(_prev: FormState, formData: FormD
   const parsed = signupSchema.shape.displayName.safeParse(text(formData, "displayName"));
   if (!parsed.success) return { fieldErrors: { displayName: "Enter your name." } };
   updateDisplayName(user.id, parsed.data);
-  updateTag(sellerTag(user.publicId.toLowerCase()));
+  updateTag(sellerTag(user.username.toLowerCase()));
   return { next: safeNext(text(formData, "next")) };
 }
 
@@ -3250,8 +3281,8 @@ export async function setListingFree(formData: FormData) {
   setListingFeeExempt(product.id, text(formData, "free") === "1");
   const owner = findUserById(product.userId);
   if (owner) {
-    updateTag(productTag(owner.publicId, product.slug));
-    updateTag(sellerTag(owner.publicId));
+    updateTag(productTag(owner.username, product.slug));
+    updateTag(sellerTag(owner.username));
   }
   redirect(back || "/admin/twigs");
 }
@@ -3270,8 +3301,8 @@ export async function setQuoteFeeFree(formData: FormData) {
   setQuoteFeeExempt(product.id, text(formData, "free") === "1");
   const owner = findUserById(product.userId);
   if (owner) {
-    updateTag(productTag(owner.publicId, product.slug));
-    updateTag(sellerTag(owner.publicId));
+    updateTag(productTag(owner.username, product.slug));
+    updateTag(sellerTag(owner.username));
   }
   redirect(back || "/admin/twigs");
 }
@@ -3283,8 +3314,8 @@ export async function copyTwig(formData: FormData) {
   if (!product || product.userId !== user.id || product.status !== "draft") redirect(back);
   const copy = duplicateProduct(product.id, newId("prd"));
   if (!copy) redirect(back);
-  updateTag(sellerTag(user.publicId));
-  updateTag(productTag(user.publicId, copy.slug));
+  updateTag(sellerTag(user.username));
+  updateTag(productTag(user.username, copy.slug));
   redirect(back);
 }
 
@@ -3294,8 +3325,8 @@ export async function duplicateTwig(formData: FormData) {
   if (!product) redirect("/admin/twigs");
   const copy = duplicateProduct(product.id, newId("prd"));
   const seller = findUserById(product.userId);
-  if (seller) updateTag(sellerTag(seller.publicId));
-  if (copy && seller) updateTag(productTag(seller.publicId, copy.slug));
+  if (seller) updateTag(sellerTag(seller.username));
+  if (copy && seller) updateTag(productTag(seller.username, copy.slug));
   redirect("/admin/twigs");
 }
 
@@ -3306,8 +3337,8 @@ export async function adminDeleteTwig(formData: FormData) {
   const seller = findUserById(product.userId);
   if (!adminDeleteProduct(product.id)) redirect("/admin/twigs");
   if (seller) {
-    updateTag(productTag(seller.publicId, product.slug));
-    updateTag(sellerTag(seller.publicId));
+    updateTag(productTag(seller.username, product.slug));
+    updateTag(sellerTag(seller.username));
   }
   redirect("/admin/twigs");
 }
@@ -3333,11 +3364,11 @@ export async function adminTransferTwig(formData: FormData) {
   }
   const previous = findUserById(moved.previousUserId);
   if (previous) {
-    updateTag(productTag(previous.publicId, moved.previousSlug));
-    updateTag(sellerTag(previous.publicId));
+    updateTag(productTag(previous.username, moved.previousSlug));
+    updateTag(sellerTag(previous.username));
   }
-  updateTag(productTag(seller.publicId, moved.slug));
-  updateTag(sellerTag(seller.publicId));
+  updateTag(productTag(seller.username, moved.slug));
+  updateTag(sellerTag(seller.username));
   redirect(`${next}?transferred=1`);
 }
 
@@ -3353,8 +3384,8 @@ export async function adminSetTwig(formData: FormData) {
   }
   const seller = findUserById(product.userId);
   if (seller) {
-    updateTag(productTag(seller.publicId, product.slug));
-    updateTag(sellerTag(seller.publicId));
+    updateTag(productTag(seller.username, product.slug));
+    updateTag(sellerTag(seller.username));
   }
   redirect("/admin/twigs");
 }
@@ -3643,7 +3674,7 @@ function reportListingMatch(contentUrl: string, productId: string) {
   if (!product) return null;
   const owner = findUserById(product.userId);
   return owner
-    ? { id: product.id, userId: product.userId, title: product.title, slug: product.slug, publicId: owner.publicId, displayName: owner.displayName, email: owner.email }
+    ? { id: product.id, userId: product.userId, title: product.title, slug: product.slug, username: owner.username, displayName: owner.displayName, email: owner.email }
     : null;
 }
 
@@ -3732,8 +3763,8 @@ function refreshListing(productId: string) {
   if (!product) return;
   const seller = findUserById(product.userId);
   if (!seller) return;
-  updateTag(productTag(seller.publicId, product.slug));
-  updateTag(sellerTag(seller.publicId));
+  updateTag(productTag(seller.username, product.slug));
+  updateTag(sellerTag(seller.username));
 }
 
 export async function adminUpdateReport(formData: FormData) {
@@ -3885,4 +3916,65 @@ export async function adminReviewAppeal(formData: FormData) {
     toStatus: status,
   });
   redirect(`/admin/appeals/${appealId}`);
+}
+
+
+export async function saveHub(formData: FormData) {
+  const user = await requireSeller();
+  const hub = normalizeHub(readJson(text(formData, "hubJson")));
+  const avatar = formData.get("avatarFile");
+  if (avatar instanceof File && avatar.size > 0) {
+    try {
+      const [saved] = await saveImages([avatar]);
+      if (saved) hub.avatarUrl = saved;
+    } catch {
+      redirect("/dashboard/settings?error=avatar");
+    }
+  }
+  saveHubSettings(user.id, hub);
+  updateTag(sellerTag(user.username));
+  redirect("/dashboard/settings?saved=hub");
+}
+
+export async function grantFreeMonths(formData: FormData) {
+  await requireAdmin();
+  const sellerId = text(formData, "sellerId");
+  const months = Math.max(0, Math.min(24, Math.round(Number(text(formData, "months") || "3")) || 0));
+  const seller = findUserById(sellerId);
+  if (!seller) redirect("/admin/sellers");
+  grantFeeExemptionMonths(sellerId, months);
+  updateTag(sellerTag(seller.username));
+  redirect("/admin/sellers?granted=1");
+}
+
+export async function submitFeedback(_prev: FormState, formData: FormData): Promise<FormState> {
+  const sellerId = text(formData, "sellerId");
+  const seller = findUserById(sellerId);
+  if (!seller) return { error: "Seller not found." };
+  const name = text(formData, "name").trim().slice(0, 80);
+  const email = text(formData, "email").trim().slice(0, 160);
+  if (!name) return { fieldErrors: { name: "Enter your name." } };
+  if (email && !z.string().email().safeParse(email).success) return { fieldErrors: { email: "Enter a valid email." } };
+  const signupEmail = text(formData, "signupEmail").trim().slice(0, 160);
+  if (signupEmail && !z.string().email().safeParse(signupEmail).success) return { fieldErrors: { signupEmail: "Enter a valid email." } };
+  const rating = Math.max(0, Math.min(5, Math.round(Number(text(formData, "rating") || "0")) || 0));
+  const files = formData.getAll("photos").filter((item): item is File => item instanceof File && item.size > 0).slice(0, 4);
+  for (const file of files) {
+    if (!IMAGE_TYPES[file.type]) return { fieldErrors: { photos: "Use JPG, PNG, or WebP photos." } };
+    if (file.size > 5 * 1024 * 1024) return { fieldErrors: { photos: "Each photo must be under 5 MB." } };
+  }
+  let photos: string[] = [];
+  try { photos = files.length > 0 ? await saveImages(files) : []; }
+  catch { return { fieldErrors: { photos: "Could not save the photos." } }; }
+  insertFeedback({
+    sellerId, name, email,
+    eventDate: text(formData, "eventDate").slice(0, 20),
+    eventType: text(formData, "eventType").trim().slice(0, 80),
+    rating,
+    loved: text(formData, "loved").trim().slice(0, 2000),
+    improve: text(formData, "improve").trim().slice(0, 2000),
+    recommend: ["yes", "no", "maybe"].includes(text(formData, "recommend")) ? text(formData, "recommend") : "",
+    photos, signupEmail,
+  });
+  return { saved: true };
 }

@@ -8,6 +8,8 @@ import { formatFeeRate, platformOrderFeeCents } from "@/lib/digital-plans";
 import { formatMoney, shippingCharge } from "@/lib/format";
 import { methodsForFulfillment, isCashMethod } from "@/lib/payments";
 import type { Cta, FormState, QuoteForm } from "@/lib/types";
+import type { ProductAddon } from "@/lib/addons";
+import { pick, ui, type Lang } from "@/lib/i18n";
 import { PayChoice, PickupFacts } from "@/components/checkout-choices";
 import { PaymentRiskNote } from "@/components/payment-risk";
 import { buttonClass, ghostClass, inputClass, labelClass } from "@/components/ui";
@@ -45,6 +47,8 @@ export function CheckoutForm({
   buyerUpload = false,
   personalization = null,
   fileFeeBps = 0,
+  addons = [],
+  lang = "en",
 }: {
   mode: Cta;
   action: Action;
@@ -65,6 +69,8 @@ export function CheckoutForm({
   buyerUpload?: boolean;
   personalization?: PersonalizationConfig | null;
   fileFeeBps?: number;
+  addons?: ProductAddon[];
+  lang?: Lang;
 }) {
   const [state, formAction, pending] = useActionState(action, {} as FormState);
   const [fulfillment, setFulfillment] = useState(options[0]?.id ?? "pickup");
@@ -88,12 +94,15 @@ export function CheckoutForm({
     setHideErrors(true);
   }
   const selected = options.find((option) => option.id === fulfillment) ?? options[0];
-  const merchandise = paying && priceCents != null ? priceCents * quantity : 0;
+  const [addonSel, setAddonSel] = useState<Record<string, number>>({});
+  const addonTotal = addons.reduce((sum, a) => sum + (addonSel[a.id] ? a.priceCents * addonSel[a.id] : 0), 0);
+  const merchandise = paying && priceCents != null ? priceCents * quantity + addonTotal : 0;
   const baseFee = mode === "file" ? 0 : selected?.feeCents ?? 0;
   const fee = mode === "file" ? 0 : shippingCharge(merchandise, baseFee, selected?.freeOverCents);
   const shippingWaived = mode === "buy" && baseFee > 0 && fee === 0;
   const total = paying && priceCents != null && (mode === "file" || selected) ? merchandise + fee : null;
-  const label = mode === "file" ? "Continue to payment" : paying ? "Place order" : mode === "quote" ? "Request quote" : "Send message";
+  const t = ui(lang);
+  const label = mode === "file" ? "Continue to payment" : paying ? t.placeOrder : mode === "quote" ? (lang === "es" ? "Solicitar cotización" : "Request quote") : "Send message";
   const payFulfillment = mode === "file" || !(fulfillment === "delivery" || fulfillment === "shipping") ? "pickup" : fulfillment;
   const payMethods = payments ? methodsForFulfillment(payments.methods, payFulfillment) : [];
   const methodKey = payMethods.join("|");
@@ -209,6 +218,33 @@ export function CheckoutForm({
             className={inputClass}
           />
         </Field>
+      ) : null}
+      {mode === "buy" && addons.length > 0 ? (
+        <fieldset>
+          <legend className={labelClass}>{t.addOns}</legend>
+          <div className="space-y-2">
+            {addons.map((addon) => {
+              const checked = Boolean(addonSel[addon.id]);
+              return (
+                <div key={addon.id} className={`flex items-center gap-3 rounded-2xl border px-4 py-3 ${checked ? "border-forest bg-moss" : "border-line bg-white"}`}>
+                  <label className="flex flex-1 items-center gap-2 text-sm">
+                    <input type="checkbox" name={`addon_${addon.id}`} value="1" checked={checked}
+                      onChange={(e) => setAddonSel((cur) => ({ ...cur, [addon.id]: e.target.checked ? (cur[addon.id] || 1) : 0 }))}
+                      className="h-5 w-5 accent-forest" />
+                    <span className="font-medium">{pick(lang, addon.label, addon.labelEs)}</span>
+                    <span className="text-muted">+{formatMoney(addon.priceCents, currency)}{addon.perEach ? ` ${t.each}` : ""}</span>
+                  </label>
+                  {addon.perEach && checked ? (
+                    <input type="number" name={`addonqty_${addon.id}`} min={1} max={addon.maxQty} value={addonSel[addon.id]}
+                      aria-label={`${pick(lang, addon.label, addon.labelEs)} ${t.quantity}`}
+                      onChange={(e) => setAddonSel((cur) => ({ ...cur, [addon.id]: Math.max(1, Math.min(addon.maxQty, Number(e.target.value) || 1)) }))}
+                      className={`${inputClass} w-20`} />
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        </fieldset>
       ) : null}
       </div>
 
@@ -382,21 +418,21 @@ export function CheckoutForm({
           ) : null}
           {quoteForm.questions.map((question) => {
             if (question.answer === "file") {
-              return <DocumentUpload key={question.id} label={question.label} required={question.required} error={fieldErrors?.[question.id] || fieldErrors?.documents} />;
+              return <DocumentUpload key={question.id} label={pick(lang, question.label, question.labelEs)} required={question.required} error={fieldErrors?.[question.id] || fieldErrors?.documents} />;
             }
             if (question.answer === "checks" || question.answer === "choice") {
               const single = question.answer === "choice";
               return (
                 <fieldset key={question.id}>
                   <legend className={labelClass}>
-                    {question.label}
+                    {pick(lang, question.label, question.labelEs)}
                     {question.required ? <span className="text-danger"> *</span> : null}
                   </legend>
                   <div className="space-y-2">
-                    {question.choices.map((choice) => (
+                    {question.choices.map((choice, choiceIndex) => (
                       <label key={`${question.id}-${choice}`} className="flex items-center gap-2 text-sm">
                         <input type={single ? "radio" : "checkbox"} name={`question_${question.id}`} value={choice} className="h-5 w-5 accent-forest" />
-                        {choice}
+                        {pick(lang, choice, question.choicesEs?.[choiceIndex])}
                       </label>
                     ))}
                   </div>
@@ -412,7 +448,7 @@ export function CheckoutForm({
               );
             }
             return (
-              <Field key={question.id} label={question.label} name={question.id} required={question.required} error={fieldErrors?.[question.id]}>
+              <Field key={question.id} label={pick(lang, question.label, question.labelEs)} name={question.id} required={question.required} error={fieldErrors?.[question.id]}>
                 <textarea name={`question_${question.id}`} rows={3} aria-required={question.required || undefined} className={`${inputClass} h-auto py-3`} />
               </Field>
             );
@@ -438,7 +474,7 @@ export function CheckoutForm({
               <textarea name="message" rows={3} placeholder="Optional" className={`${inputClass} h-auto py-3`} />
             </Field>
           ) : null}
-          {quoteForm.terms ? <p className="text-sm text-muted">{quoteForm.terms}</p> : null}
+          {quoteForm.terms ? <p className="text-sm text-muted">{pick(lang, quoteForm.terms, quoteForm.termsEs)}</p> : null}
         </>
       ) : null}
 

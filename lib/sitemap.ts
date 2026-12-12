@@ -21,10 +21,10 @@ export function sitemapEntries(origin = appUrl()): SitemapEntry[] {
   const seen = new Set(entries.map((entry) => entry.loc));
   const live = listPublishedMatching({})
     .filter((product) => isTwigLive(product))
-    .sort((a, b) => a.publicId.localeCompare(b.publicId) || a.slug.localeCompare(b.slug));
+    .sort((a, b) => a.username.localeCompare(b.username) || a.slug.localeCompare(b.slug));
   const sellers = new Map<string, string>();
   for (const product of live) {
-    const id = product.publicId.trim();
+    const id = product.username.trim();
     if (!id) continue;
     const parsed = Date.parse(product.updatedAt);
     const iso = Number.isFinite(parsed) ? new Date(parsed).toISOString() : "";
@@ -38,7 +38,7 @@ export function sitemapEntries(origin = appUrl()): SitemapEntry[] {
     entries.push({ loc, lastmod: lastmod || undefined });
   }
   for (const product of live) {
-    const id = product.publicId.trim();
+    const id = product.username.trim();
     const slug = product.slug.trim();
     if (!id || !slug) continue;
     const loc = `${base}/${encodeURIComponent(id)}/${encodeURIComponent(slug)}`;
