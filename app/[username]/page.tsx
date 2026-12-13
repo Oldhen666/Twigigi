@@ -159,8 +159,9 @@ async function SellerPage({
       </p>
       <section className="mt-6 rounded-3xl border border-line bg-card p-4 sm:p-5">
         <div className="flex gap-4">
-          <span className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-[#e7efe6] text-forest" aria-hidden>
-            <PersonIcon />
+          <span className="flex shrink-0 flex-col items-center gap-1">
+            <SellerAvatar name={seller.displayName} username={seller.username} image={profile?.hub.avatarUrl || businesses.find((b) => b.logo)?.logo || ""} accent={profile?.hub.accent ?? ""} size={56} />
+            {owner ? <Link href="/dashboard/settings" className="text-xs font-medium text-forest underline-offset-2 hover:underline">Edit photo</Link> : null}
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex items-start justify-between gap-3">
@@ -187,11 +188,11 @@ async function SellerPage({
                   <span>({reviewLabel})</span>
                 </span>
               ) : (
-                <span>No reviews yet</span>
+                <span>New seller</span>
               )}
               {place ? <span>{place}</span> : null}
             </p>
-            <p className="mt-1 text-sm text-muted">{listingLabel} · {followerLabel}</p>
+            <p className="mt-1 text-sm text-muted">{listingLabel}{followers > 0 ? ` · ${followerLabel}` : ""}</p>
             <p className="mt-1 text-sm text-muted">
               {owner && account ? <UsernameForm username={account.username} next={pagePath} /> : seller.username}
             </p>

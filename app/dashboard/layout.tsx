@@ -17,7 +17,7 @@ async function Header() {
 
 async function Sections() {
   const user = await requireSeller();
-  return <SellerNav profileHref={`/${user.username}`} />;
+  return <SellerNav profileHref="/dashboard/settings" />;
 }
 
 export default function Layout({ children }: { children: React.ReactNode }) {
