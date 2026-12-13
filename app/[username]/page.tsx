@@ -29,6 +29,7 @@ import type { Product, PublicProduct } from "@/lib/types";
 import { hubButtonClass, hubIsDark, socialUrl, type HubSettings } from "@/lib/hub";
 import { parseLang, pick, ui, withLang, type Lang } from "@/lib/i18n";
 import { LangToggle } from "@/components/lang-toggle";
+import { SellerAvatar } from "@/components/seller-identity";
 
 export function generateStaticParams() {
   const names = new Set(staticProductParams().map((item) => item.username));
@@ -118,6 +119,8 @@ async function SellerPage({
         reviewAverage={reviewAverage}
         reviewLabel={liveReviewLabel}
         businesses={businesses}
+        avatarUrl={profile?.hub.avatarUrl ?? ""}
+        accent={profile?.hub.accent ?? ""}
         listings={liveProducts.map((product) => shopListing(product, likes.get(product.id)))}
         reviews={shopReviews.map((review) => shopReview(review, seller.username, new Set(liveProducts.map((product) => product.slug))))}
       />
@@ -416,6 +419,8 @@ function ShopPage({
   reviewAverage,
   reviewLabel,
   businesses,
+  avatarUrl,
+  accent,
   listings,
   reviews,
 }: {
@@ -433,12 +438,14 @@ function ShopPage({
   reviewAverage: number | null;
   reviewLabel: string;
   businesses: BusinessProfile[];
+  avatarUrl: string;
+  accent: string;
   listings: ShopListing[];
   reviews: ShopReview[];
 }) {
   const productLabel = listings.length === 1 ? "1 product" : `${listings.length} products`;
   const followerLabel = followers === 1 ? "1 follower" : `${followers} followers`;
-  const mark = businesses.find((business) => business.logo)?.logo ?? "";
+  const mark = avatarUrl || businesses.find((business) => business.logo)?.logo || "";
   return (
     <main className="mx-auto w-full max-w-5xl px-5 py-6">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(sellerJsonLd({ name: sellerName, username, area: place })) }} />
@@ -455,16 +462,10 @@ function ShopPage({
         <div className="bg-forest px-5 py-6 text-card sm:px-8">
           <p className="text-xs uppercase tracking-[0.18em] text-white/70">Shop</p>
           <div className="mt-3 flex items-center gap-4">
-            {mark ? (
-              <Image src={mark} alt="" width={64} height={64} unoptimized className="size-16 rounded-2xl bg-white object-cover" />
-            ) : (
-              <span className="grid size-16 shrink-0 place-items-center rounded-2xl bg-white/15">
-                <PersonIcon />
-              </span>
-            )}
+            <SellerAvatar name={sellerName} username={username} image={mark} accent={accent} size={64} />
             <div className="min-w-0">
               <h1 className="font-serif text-4xl leading-tight sm:text-5xl">{sellerName}</h1>
-              <p className="mt-1 text-sm text-white/80">{username}{place ? ` · ${place}` : ""}</p>
+              <p className="mt-1 text-sm text-white/80">@{username}{place ? ` · ${place}` : ""}</p>
             </div>
           </div>
         </div>
