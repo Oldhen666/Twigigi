@@ -3,6 +3,7 @@ import { emptyListMessage, includesText, pick, queryValue, sortRows } from "@/li
 import { requireAdmin } from "@/lib/auth";
 import { listSellerSales, marketplaceGmv, platformRevenue } from "@/lib/db";
 import { formatMoney } from "@/lib/format";
+import { grantFreeMonths } from "@/lib/actions";
 
 const ACTIVITY = ["", "sales", "awaiting"] as const;
 const SORTS = ["name", "sales", "paid", "awaiting"] as const;
@@ -96,6 +97,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
               <th className="px-4 py-3 font-medium">Sales</th>
               <th className="px-4 py-3 font-medium">Paid</th>
               <th className="px-4 py-3 font-medium">Awaiting payment</th>
+              <th className="px-4 py-3 font-medium">Free period</th>
             </tr>
           </thead>
           <tbody>
@@ -108,6 +110,19 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                 <td className="px-4 py-3">{formatMoney(seller.salesCents, seller.currency)}</td>
                 <td className="px-4 py-3">{formatMoney(seller.paidCents, seller.currency)}</td>
                 <td className="px-4 py-3">{formatMoney(seller.awaitingCents, seller.currency)}</td>
+                <td className="px-4 py-3">
+                  <form action={grantFreeMonths} className="flex items-center gap-2">
+                    <input type="hidden" name="sellerId" value={seller.id} />
+                    <select name="months" defaultValue="3" aria-label="Free months" className="h-9 rounded-xl border border-line bg-white px-2 text-sm">
+                      <option value="1">1 mo</option>
+                      <option value="3">3 mo</option>
+                      <option value="6">6 mo</option>
+                      <option value="12">12 mo</option>
+                      <option value="0">Forever</option>
+                    </select>
+                    <button className="font-medium text-forest">Grant free</button>
+                  </form>
+                </td>
               </tr>
             ))}
           </tbody>

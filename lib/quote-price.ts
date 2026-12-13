@@ -1,4 +1,5 @@
 import { formatMoney } from "@/lib/format";
+import { effectivePriceCents, effectiveVariantPriceCents } from "@/lib/sale-price";
 
 export const QUOTE_PRICE_MODES = ["custom", "starting", "range", "set"] as const;
 export const QUOTE_PRICE_UNITS = ["project", "hour", "day", "visit", "sqft", "item", "custom"] as const;
@@ -178,6 +179,7 @@ export function quotePriceFromForm(formData: FormData, currency: string, publish
 export function listingPrice(product: {
   cta: string;
   priceCents: number | null;
+  salePriceCents?: number | null;
   currency: string;
   samePrice?: boolean;
   variants?: { priceCents: number; available?: boolean }[];
@@ -187,9 +189,18 @@ export function listingPrice(product: {
   quotePriceUnitCustom?: string;
 }) {
   if (product.cta === "quote") return quotePriceLabel(quotePriceFromProduct(product));
-  const range = buyPriceRange(product);
+  // Listings show what the buyer actually pays.
+  const effective = {
+    ...product,
+    priceCents: effectivePriceCents(product.priceCents, product.salePriceCents ?? null),
+    variants: (product.variants ?? []).map((item) => ({
+      ...item,
+      priceCents: effectiveVariantPriceCents(item.priceCents, product.priceCents, product.salePriceCents ?? null),
+    })),
+  };
+  const range = buyPriceRange(effective);
   if (range) return range;
-  return product.priceCents != null ? formatMoney(product.priceCents, product.currency) : "Pricing on request";
+  return effective.priceCents != null ? formatMoney(effective.priceCents, product.currency) : "Pricing on request";
 }
 
 function buyPriceRange(product: {

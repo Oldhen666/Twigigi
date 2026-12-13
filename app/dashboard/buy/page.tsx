@@ -59,7 +59,7 @@ export default async function Page({
       <main className="mx-auto w-full max-w-[600px] px-5 py-8">
         <h1 className="font-serif text-4xl">Your Twig is published</h1>
         <p className="mt-3 text-lg">{owned.title}</p>
-        <Link href={`/${user.publicId}/${owned.slug}`} className={`${buttonClass} mt-6`}>View Twig</Link>
+        <Link href={`/${user.username}/${owned.slug}`} className={`${buttonClass} mt-6`}>View Twig</Link>
       </main>
     );
   }

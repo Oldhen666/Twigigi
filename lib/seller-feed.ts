@@ -9,8 +9,8 @@ export function sellerFeedProducts(segment: string, format: "csv" | "xml"): {
 } {
   const route = resolveSellerRoute(segment);
   if (!route) return {};
-  if (route.redirect) return { redirect: `${appUrl()}/${route.publicId}/feed.${format}` };
-  const seller = getSellerWithProducts(route.publicId);
+  if (route.redirect) return { redirect: `${appUrl()}/${route.username}/feed.${format}` };
+  const seller = getSellerWithProducts(route.username);
   if (!seller) return {};
   const live = new Set(
     listPublishedMatching({})

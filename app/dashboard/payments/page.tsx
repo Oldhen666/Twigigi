@@ -101,6 +101,7 @@ export default async function Page({
         cta: product.cta,
         currency: quoteRate?.currency || product.billingCurrency || listingFeeCurrency(product.cta, product.location),
         feeExempt: product.feeExempt,
+        feeExemptUntil: product.feeExemptUntil,
         paidUntil: product.paidUntil,
         anchorDay: product.anchorDay,
         status: product.status,

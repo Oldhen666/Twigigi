@@ -14,22 +14,23 @@ export const metadata = { title: "Cart", robots: { index: false, follow: false }
 async function CartScreen({ params }: { params: Promise<{ username: string }> }) {
   await connection();
   const { username } = await params;
-  const publicId = sellerPath(username, "/cart");
-  if (!publicId) notFound();
-  const seller = await getPublicSeller(publicId);
+  const segment = sellerPath(username, "/cart");
+  if (!segment) notFound();
+  const seller = await getPublicSeller(segment);
   if (!seller) notFound();
   const products = (await filterLiveTwigs(seller.products)).filter((product) => product.cta === "buy" && product.priceCents != null);
   const account = await getCurrentUser();
   return (
     <Stage>
       <div className="bg-card px-5 py-6 sm:rounded-[28px] sm:shadow-[0_24px_80px_rgba(70,48,16,0.08)]">
-        <Link href={`/${seller.publicId}`} className="text-sm text-muted">
+        <Link href={`/${seller.username}`} className="text-sm text-muted">
           ← {seller.displayName}
         </Link>
         <h1 className="mt-3 font-serif text-4xl">Cart</h1>
         <p className="mt-2 text-sm text-muted">Buy now Twigs from {seller.displayName} are settled together.</p>
         <CartCheckout
           publicId={seller.publicId}
+          username={seller.username}
           sellerName={seller.displayName}
           defaultName={account?.displayName ?? ""}
           defaultEmail={account?.email ?? ""}

@@ -136,6 +136,10 @@ async function OrderView({
       label: "Item",
       value: `${line.title} · Qty ${line.quantity} · ${line.amount}`,
     })),
+    ...order.addons.map((addon) => ({
+      label: "Add-on",
+      value: `${addon.label} · Qty ${addon.quantity} · ${formatMoney(addon.subtotalCents, order.currency)}`,
+    })),
     { label: "Fulfillment", value: fulfillmentLabel },
     { label: "Payment", value: methodLabel(order.buyerPayment) },
     { label: "Location", value: place },
@@ -174,6 +178,16 @@ async function OrderView({
                   </div>
                 ))}
               </div>
+              {order.addons.length > 0 ? (
+                <ul className="mt-4 space-y-1 border-t border-line pt-3 text-sm">
+                  {order.addons.map((addon) => (
+                    <li key={addon.id} className="flex items-center justify-between gap-3">
+                      <span>+ {addon.label} · Qty {addon.quantity}</span>
+                      <span className="font-medium">{formatMoney(addon.subtotalCents, order.currency)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
               {order.personalization ? <PersonalizationFacts snapshot={order.personalization} variantLabel={order.variantLabel} /> : null}
               <div className="mt-4 flex items-center justify-between gap-4 border-t border-line pt-4 text-sm text-muted">
                 {filePage ? (

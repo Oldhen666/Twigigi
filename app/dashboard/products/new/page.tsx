@@ -25,7 +25,7 @@ async function NewProduct({
   return (
     <main className="mx-auto w-full max-w-xl px-5 py-6">
       <h1 className="font-serif text-4xl">{title}</h1>
-      <ProductForm action={saveProduct} defaultEmail={user.email} sellerName={user.displayName} publicId={user.publicId} sellerBio={user.bio} cta={cta} businessPresets={cta === "quote" ? listBusinessProfiles(user.id) : []} stripeReady={stripe.chargesEnabled} stripeStarted={Boolean(stripe.accountId) && !stripe.chargesEnabled} stripeCountry={stripeConnectCountry(user)} paymentDefaults={{ interac: user.payoutInterac, venmo: user.payoutVenmo, paypalMe: user.payoutPaypalMe, paypalEmail: user.payoutPaypalEmail }} />
+      <ProductForm action={saveProduct} defaultEmail={user.email} sellerName={user.displayName} username={user.username} sellerBio={user.bio} cta={cta} businessPresets={cta === "quote" ? listBusinessProfiles(user.id) : []} stripeReady={stripe.chargesEnabled} stripeStarted={Boolean(stripe.accountId) && !stripe.chargesEnabled} stripeCountry={stripeConnectCountry(user)} paymentDefaults={{ interac: user.payoutInterac, venmo: user.payoutVenmo, paypalMe: user.payoutPaypalMe, paypalEmail: user.payoutPaypalEmail }} />
     </main>
   );
 }

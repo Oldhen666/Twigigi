@@ -6,6 +6,12 @@ export const SRC_COOKIE = "twg_src";
 export const RESERVED_USERNAMES = new Set([
   "about",
   "admin",
+  "billing",
+  "c",
+  "following",
+  "legal",
+  "q",
+  "terms",
   "api",
   "app",
   "dashboard",
@@ -36,6 +42,10 @@ export const RESERVED_USERNAMES = new Set([
   "start",
   "www",
 ]);
+
+// 3-30 chars, lowercase letters/numbers with hyphens or underscores inside
+// (underscores so sellers can match their Instagram handle exactly).
+export const USERNAME_PATTERN = /^[a-z0-9](?:[a-z0-9_-]{1,28}[a-z0-9])$/;
 
 export function isPrivateUsername(username: string) {
   return /^[ub][0-9a-f]{12}$/.test(username);

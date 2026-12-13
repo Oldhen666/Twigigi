@@ -23,8 +23,11 @@ import { listingPickupPlace, parsePickupChoice, parsePickupMessages, parsePickup
 import { fulfillmentDone, orderCanComplete, paymentNeedsConfirm } from "@/lib/order-flow";
 import { readStoredFileLinks } from "@/lib/files";
 import { parseQuoteForm } from "@/lib/quote-form";
+import { parseHub, normalizeHub, type HubSettings } from "@/lib/hub";
+import { parseAddons, parseOrderAddons, normalizeAddons, type OrderAddonLine } from "@/lib/addons";
+import { feeExemptActive, addMonthsIso } from "@/lib/fee-exempt";
 import { readPersonalization, readSnapshot } from "@/lib/personalization";
-import { DEACTIVATION_GRACE_DAYS, RESERVED_USERNAMES, addDays, isPrivateUsername, slugify } from "@/lib/format";
+import { DEACTIVATION_GRACE_DAYS, RESERVED_USERNAMES, USERNAME_PATTERN, addDays, isPrivateUsername, slugify } from "@/lib/format";
 import { saleCurrency } from "@/lib/billing";
 import { quotePriceMode, quotePriceUnit } from "@/lib/quote-price";
 import { splitLocation } from "@/lib/places";
@@ -107,9 +110,11 @@ function openDatabase() {
   const directory = path.join(process.cwd(), "data");
   fs.mkdirSync(directory, { recursive: true });
   const db = new DatabaseSync(path.join(directory, "twigigi.db"));
+  // busy_timeout first: parallel build workers opening a fresh DB race on
+  // journal_mode/migrations and otherwise fail with "database is locked".
+  db.exec("PRAGMA busy_timeout = 10000");
   db.exec("PRAGMA journal_mode = WAL");
   db.exec("PRAGMA foreign_keys = ON");
-  db.exec("PRAGMA busy_timeout = 3000");
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
@@ -269,7 +274,7 @@ function openDatabase() {
 
 function addFileSentAt(database: DatabaseSync) {
   const rows = database.prepare(`PRAGMA table_info(orders)`).all() as Array<{ name: string }>;
-  if (rows.some((row) => row.name === "file_sent_at")) return;
+  if (rows.length === 0 || rows.some((row) => row.name === "file_sent_at")) return;
   database.exec(`ALTER TABLE orders ADD COLUMN file_sent_at TEXT`);
   database.exec(
     `UPDATE orders SET file_sent_at = COALESCE(NULLIF(paid_at, ''), created_at)
@@ -280,9 +285,19 @@ function addFileSentAt(database: DatabaseSync) {
 function ensureColumns(database: DatabaseSync) {
   const add = (table: string, column: string, definition: string) => {
     const rows = database.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
-    if (!rows.some((row) => row.name === column)) database.exec(`ALTER TABLE ${table} ADD COLUMN ${definition}`);
+    // Table not created yet (fresh DB, CREATE TABLE further down): skip the
+    // ALTER — the CREATE TABLE below must carry the column itself.
+    if (rows.length === 0) return;
+    if (rows.some((row) => row.name === column)) return;
+    try {
+      database.exec(`ALTER TABLE ${table} ADD COLUMN ${definition}`);
+    } catch (error) {
+      // Parallel build workers can both pass the PRAGMA check on a fresh DB.
+      if (!String(error).includes("duplicate column")) throw error;
+    }
   };
   add("products", "quantity_available", "quantity_available INTEGER");
+  add("products", "sale_price_cents", "sale_price_cents INTEGER");
   add("products", "button_label", "button_label TEXT NOT NULL DEFAULT 'Buy now'");
   add("products", "has_options", "has_options INTEGER NOT NULL DEFAULT 0");
   add("products", "same_price", "same_price INTEGER NOT NULL DEFAULT 1");
@@ -426,6 +441,26 @@ function ensureColumns(database: DatabaseSync) {
   add("users", "stripe_charges_enabled", "stripe_charges_enabled INTEGER NOT NULL DEFAULT 0");
   add("users", "public_id", "public_id TEXT NOT NULL DEFAULT ''");
   add("users", "bio", "bio TEXT NOT NULL DEFAULT ''");
+  add("users", "hub_json", "hub_json TEXT NOT NULL DEFAULT '{}'");
+  add("users", "fee_exempt_until", "fee_exempt_until TEXT NOT NULL DEFAULT ''");
+  add("products", "addons_json", "addons_json TEXT NOT NULL DEFAULT '[]'");
+  add("products", "title_es", "title_es TEXT NOT NULL DEFAULT ''");
+  add("products", "description_es", "description_es TEXT NOT NULL DEFAULT ''");
+  add("products", "button_label_es", "button_label_es TEXT NOT NULL DEFAULT ''");
+  add("products", "pickup_note_es", "pickup_note_es TEXT NOT NULL DEFAULT ''");
+  add("products", "fee_exempt_until", "fee_exempt_until TEXT NOT NULL DEFAULT ''");
+  add("orders", "addons_json", "addons_json TEXT NOT NULL DEFAULT '[]'");
+  database.exec(`CREATE TABLE IF NOT EXISTS seller_feedback (
+    id TEXT PRIMARY KEY, seller_id TEXT NOT NULL, name TEXT NOT NULL DEFAULT '',
+    email TEXT NOT NULL DEFAULT '', event_date TEXT NOT NULL DEFAULT '',
+    event_type TEXT NOT NULL DEFAULT '', rating INTEGER NOT NULL DEFAULT 0,
+    loved TEXT NOT NULL DEFAULT '', improve TEXT NOT NULL DEFAULT '',
+    recommend TEXT NOT NULL DEFAULT '', photos_json TEXT NOT NULL DEFAULT '[]',
+    signup_email TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
+  ); CREATE INDEX IF NOT EXISTS idx_feedback_seller ON seller_feedback(seller_id);`);
+  database.exec(`CREATE TABLE IF NOT EXISTS username_aliases (
+    alias TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at TEXT NOT NULL
+  ); CREATE INDEX IF NOT EXISTS idx_username_aliases_user ON username_aliases(user_id);`);
   database.exec(`CREATE TABLE IF NOT EXISTS twig_bills (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL,
@@ -653,7 +688,9 @@ function ensureColumns(database: DatabaseSync) {
       signature TEXT NOT NULL DEFAULT '',
       accurate INTEGER NOT NULL DEFAULT 0,
       policy_version TEXT NOT NULL DEFAULT '',
-      admin_note TEXT NOT NULL DEFAULT ''
+      admin_note TEXT NOT NULL DEFAULT '',
+      rights_holder TEXT NOT NULL DEFAULT '',
+      relationship TEXT NOT NULL DEFAULT ''
     );
     CREATE INDEX IF NOT EXISTS idx_content_reports_status ON content_reports(status, created_at);
 
@@ -938,6 +975,33 @@ function postPaymentLedger(database: DatabaseSync, orderId: string) {
 
 const db = globalForDb.twigigiDb ?? openDatabase();
 globalForDb.twigigiDb = db;
+
+// Serialize first-boot migrations + demo seeds across processes. Next build
+// collects page data in parallel workers, each importing this module; on a
+// fresh DB they otherwise race (database is locked / duplicate column /
+// duplicate seed rows). Lock file in the data dir; stale after 120s.
+const dbInitLockPath = path.join(process.cwd(), "data", ".init.lock");
+let dbInitLockHeld = false;
+{
+  const deadline = Date.now() + 120_000;
+  while (Date.now() < deadline) {
+    try {
+      const fd = fs.openSync(dbInitLockPath, "wx");
+      fs.writeSync(fd, String(process.pid));
+      fs.closeSync(fd);
+      dbInitLockHeld = true;
+      break;
+    } catch {
+      try {
+        if (Date.now() - fs.statSync(dbInitLockPath).mtimeMs > 120_000) {
+          fs.unlinkSync(dbInitLockPath);
+          continue;
+        }
+      } catch { /* lock vanished; retry */ }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    }
+  }
+}
 ensureColumns(db);
 
 function str(value: unknown) {
@@ -1013,6 +1077,7 @@ function mapProduct(row: Row): Product {
     category: str(row.category),
     description: str(row.description),
     priceCents,
+    salePriceCents: nullableNum(row.sale_price_cents),
     quotePriceMode: quotePriceMode(row.quote_price_mode),
     quotePriceMaxCents: nullableNum(row.quote_price_max_cents),
     quotePriceUnit: quotePriceUnit(row.quote_price_unit),
@@ -1079,8 +1144,15 @@ function mapProduct(row: Row): Product {
     graceUntil: row.grace_until ? str(row.grace_until) : null,
     billingStatus: billingStatus(row.billing_status),
     billingCurrency: str(row.billing_currency),
-    feeExempt: num(row.fee_exempt) === 1,
-    quoteFeeExempt: num(row.quote_fee_exempt) === 1,
+    // Resolved active flag: an expired timed exemption reads as not exempt everywhere.
+    feeExempt: feeExemptActive(num(row.fee_exempt) === 1, str(row.fee_exempt_until)),
+    feeExemptUntil: str(row.fee_exempt_until),
+    addons: parseAddons(str(row.addons_json)),
+    titleEs: str(row.title_es),
+    descriptionEs: str(row.description_es),
+    buttonLabelEs: str(row.button_label_es),
+    pickupNoteEs: str(row.pickup_note_es),
+    quoteFeeExempt: feeExemptActive(num(row.quote_fee_exempt) === 1, str(row.fee_exempt_until)),
     demo: num(row.demo) === 1,
     moderationStatus: str(row.moderation_status) === "restricted" ? "restricted" : "",
     rightsConfirmed: num(row.rights_confirmed) === 1,
@@ -1184,6 +1256,7 @@ function mapUser(row: Row): User {
     banned: num(row.banned) === 1,
     publishRestricted: num(row.publish_restricted) === 1,
     bio: str(row.bio),
+    hub: parseHub(str(row.hub_json)),
   };
 }
 
@@ -1272,6 +1345,7 @@ function mapOrder(row: Row): OrderRecord {
     fileSentAt: row.file_sent_at ? str(row.file_sent_at) : null,
     fileIssue: str(row.file_issue),
     lines: parseOrderLines(str(row.lines_json)),
+    addons: parseOrderAddons(str(row.addons_json)),
     reviewState: row.review_state === "accepted" || row.review_state === "changes" || row.review_state === "declined" ? row.review_state : "requested",
     proposalNote: str(row.proposal_note),
     proposalCents: num(row.proposal_cents),
@@ -1398,7 +1472,11 @@ export function findUserByEmail(email: string) {
 
 export function findUserByUsername(username: string) {
   const key = username.toLowerCase();
-  const row = one("SELECT id FROM users WHERE lower(username) = ? OR lower(public_id) = ?", key, key);
+  const row = one(
+    `SELECT id FROM users WHERE lower(username) = ? OR lower(public_id) = ?
+     UNION SELECT user_id AS id FROM username_aliases WHERE lower(alias) = ? LIMIT 1`,
+    key, key, key,
+  );
   return row ? str(row.id) : null;
 }
 
@@ -1412,12 +1490,20 @@ export function allocatePublicId() {
 
 export function resolveSellerRoute(segment: string) {
   const key = segment.toLowerCase();
-  const byId = one("SELECT public_id FROM users WHERE lower(public_id) = ?", key);
-  if (byId) return { publicId: str(byId.public_id), redirect: false };
-  const byName = one("SELECT public_id FROM users WHERE lower(username) = ?", key);
-  if (!byName) return null;
-  const publicId = str(byName.public_id);
-  return { publicId, redirect: publicId.toLowerCase() !== key };
+  const byName = one("SELECT username, public_id FROM users WHERE lower(username) = ?", key);
+  if (byName) {
+    const username = str(byName.username);
+    return { username, publicId: str(byName.public_id), redirect: segment !== username };
+  }
+  const byId = one("SELECT username, public_id FROM users WHERE lower(public_id) = ?", key);
+  if (byId) return { username: str(byId.username), publicId: str(byId.public_id), redirect: true };
+  const byAlias = one(
+    `SELECT u.username, u.public_id FROM username_aliases a JOIN users u ON u.id = a.user_id
+     WHERE lower(a.alias) = ?`,
+    key,
+  );
+  if (byAlias) return { username: str(byAlias.username), publicId: str(byAlias.public_id), redirect: true };
+  return null;
 }
 
 export function createUser(input: {
@@ -1434,7 +1520,25 @@ export function createUser(input: {
 }
 
 export function updateUsername(id: string, username: string) {
-  db.prepare("UPDATE users SET username = ? WHERE id = ?").run(username, id);
+  const current = one("SELECT username FROM users WHERE id = ?", id);
+  const previous = current ? str(current.username).toLowerCase() : "";
+  const next = username.toLowerCase();
+  if (previous === next) return;
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    // Reclaiming one of your own old names: the alias row goes away.
+    db.prepare("DELETE FROM username_aliases WHERE lower(alias) = ? AND user_id = ?").run(next, id);
+    if (previous) {
+      db.prepare(
+        "INSERT OR REPLACE INTO username_aliases (alias, user_id, created_at) VALUES (?, ?, ?)",
+      ).run(previous, id, new Date().toISOString());
+    }
+    db.prepare("UPDATE users SET username = ? WHERE id = ?").run(next, id);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
 }
 
 export function userHasTwigs(userId: string) {
@@ -1460,7 +1564,7 @@ export function setUserSuspended(id: string, suspended: boolean) {
 }
 
 export function deleteUserAccount(userId: string) {
-  const person = one("SELECT id, public_id FROM users WHERE id = ?", userId);
+  const person = one("SELECT id, username, public_id FROM users WHERE id = ?", userId);
   if (!person) return null;
   const slugs = many("SELECT slug FROM products WHERE user_id = ?", userId).map((row) => str(row.slug));
   const owned = "SELECT id FROM products WHERE user_id = ?";
@@ -1503,11 +1607,12 @@ export function deleteUserAccount(userId: string) {
     run("content_reports", "UPDATE content_reports SET reporter_user_id = NULL WHERE reporter_user_id = ?", [userId]);
     run("content_reports", "UPDATE content_reports SET owner_user_id = NULL WHERE owner_user_id = ?", [userId]);
     db.prepare("UPDATE products SET rights_user_id = '' WHERE rights_user_id = ? AND user_id != ?").run(userId, userId);
+    run("username_aliases", "DELETE FROM username_aliases WHERE user_id = ?", [userId]);
     db.prepare("DELETE FROM products WHERE user_id = ?").run(userId);
     const removed = db.prepare("DELETE FROM users WHERE id = ?").run(userId);
     if (removed.changes < 1) throw new Error("account was not removed");
     db.exec("COMMIT");
-    return { publicId: str(person.public_id), slugs };
+    return { username: str(person.username), publicId: str(person.public_id), slugs };
   } catch (error) {
     db.exec("ROLLBACK");
     throw error;
@@ -1662,7 +1767,7 @@ export function findListingByPath(raw: string) {
   const seller = parts[0].toLowerCase();
   const slug = parts[1].toLowerCase();
   const row = one(
-    `SELECT p.id, p.user_id, p.title, p.slug, u.public_id, u.display_name, u.email
+    `SELECT p.id, p.user_id, p.title, p.slug, u.username, u.display_name, u.email
      FROM products p JOIN users u ON u.id = p.user_id
      WHERE lower(p.slug) = ? AND (lower(u.public_id) = ? OR lower(u.username) = ?)`,
     slug,
@@ -1675,7 +1780,7 @@ export function findListingByPath(raw: string) {
     userId: str(row.user_id),
     title: str(row.title),
     slug: str(row.slug),
-    publicId: str(row.public_id),
+    username: str(row.username),
     displayName: str(row.display_name),
     email: str(row.email),
   };
@@ -1742,7 +1847,7 @@ export type ContentReport = {
   productSlug: string;
   ownerName: string;
   ownerEmail: string;
-  publicId: string;
+  username: string;
   moderationStatus: string;
 };
 
@@ -1774,7 +1879,7 @@ function mapReport(row: Row): ContentReport {
     productSlug: str(row.product_slug),
     ownerName: str(row.owner_name),
     ownerEmail: str(row.owner_email),
-    publicId: str(row.public_id),
+    username: str(row.owner_username),
     moderationStatus: str(row.moderation_status),
   };
 }
@@ -1785,7 +1890,7 @@ const REPORT_SELECT = `
     COALESCE(p.slug, '') AS product_slug,
     COALESCE(owner.display_name, '') AS owner_name,
     COALESCE(owner.email, '') AS owner_email,
-    COALESCE(owner.public_id, '') AS public_id,
+    COALESCE(owner.username, '') AS owner_username,
     COALESCE(p.moderation_status, '') AS moderation_status
   FROM content_reports r
   LEFT JOIN products p ON p.id = r.product_id
@@ -1891,7 +1996,8 @@ export function getPublishedProduct(username: string, slug: string) {
   const row = one(
     `SELECT p.*, u.username, u.public_id, u.display_name
      FROM products p JOIN users u ON u.id = p.user_id
-     WHERE lower(u.public_id) = ? AND p.slug = ? AND p.status = 'published'`,
+     WHERE (lower(u.username) = ? OR lower(u.public_id) = ?) AND p.slug = ? AND p.status = 'published'`,
+    username.toLowerCase(),
     username.toLowerCase(),
     slug,
   );
@@ -1899,7 +2005,7 @@ export function getPublishedProduct(username: string, slug: string) {
 }
 
 export function getSellerWithProducts(username: string): PublicSeller | null {
-  const user = one("SELECT id, username, public_id, display_name, role FROM users WHERE lower(public_id) = ?", username.toLowerCase());
+  const user = one("SELECT id, username, public_id, display_name, role FROM users WHERE lower(username) = ? OR lower(public_id) = ?", username.toLowerCase(), username.toLowerCase());
   if (!user) return null;
   const products = many(
     `SELECT p.*, u.username, u.public_id, u.display_name
@@ -1945,7 +2051,7 @@ export function listPublishedMatching(filter: { kind?: string; category?: string
 
 export function listPublishedParams() {
   return many(
-    `SELECT u.public_id AS username, p.slug AS product, p.cta AS cta
+    `SELECT u.username AS username, p.slug AS product, p.cta AS cta
      FROM products p JOIN users u ON u.id = p.user_id
      WHERE p.status = 'published'`,
   ).map((row) => ({
@@ -1960,7 +2066,7 @@ export function listPublishedDemos() {
     `SELECT p.*, u.username, u.public_id, u.display_name
      FROM products p JOIN users u ON u.id = p.user_id
      WHERE p.status = 'published' AND p.demo = 1
-     ORDER BY lower(u.public_id), p.slug`,
+     ORDER BY lower(u.username), p.slug`,
   ).map(mapPublic);
 }
 
@@ -1972,7 +2078,8 @@ export function slugTaken(userId: string, slug: string, exceptId?: string) {
 }
 
 export function uniqueSlug(userId: string, base: string, exceptId?: string) {
-  const root = base || "item";
+  // "feedback" and "cart" are seller-level routes under /[username]/.
+  const root = !base || base === "feedback" || base === "cart" ? `${base || "item"}-page` : base;
   let slug = root;
   let n = 2;
   while (slugTaken(userId, slug, exceptId)) {
@@ -2177,6 +2284,7 @@ export function insertProduct(id: string, userId: string, input: ProductInput) {
     JSON.stringify(input.fileLinks),
     input.filePassword,
   );
+  db.prepare("UPDATE products SET sale_price_cents = ? WHERE id = ?").run(input.salePriceCents, id);
   db.prepare("UPDATE products SET paypal_email = ? WHERE id = ?").run(input.paypalEmail || "", id);
   db.prepare("UPDATE products SET custom_product = ?, buyer_upload = ?, personalization_json = ? WHERE id = ?").run(
     input.customProduct ? 1 : 0,
@@ -2185,15 +2293,22 @@ export function insertProduct(id: string, userId: string, input: ProductInput) {
     id,
   );
   db.prepare("UPDATE products SET auto_renew = 0 WHERE id = ?").run(id);
+  const sellerGrant = one("SELECT fee_exempt_until FROM users WHERE id = ?", userId);
+  const grantUntil = str(sellerGrant?.fee_exempt_until);
+  if (grantUntil && feeExemptActive(true, grantUntil)) {
+    db.prepare("UPDATE products SET fee_exempt = 1, quote_fee_exempt = 1, fee_exempt_until = ? WHERE id = ?")
+      .run(grantUntil.startsWith("9999") ? "" : grantUntil, id);
+  }
   writeQuotePrice(id, null, input);
   writePickupLead(id, null, input.pickupLeadHours);
+  writeAddonsI18n(id, null, input);
 }
 
 export function updateProduct(id: string, userId: string, input: ProductInput) {
   const result = db
     .prepare(
       `UPDATE products SET
-        slug = ?, title = ?, brand = ?, description = ?, price_cents = ?, currency = ?, location = ?, video_url = ?,
+        slug = ?, title = ?, brand = ?, description = ?, price_cents = ?, sale_price_cents = ?, currency = ?, location = ?, video_url = ?,
         pickup_enabled = ?, pickup_note = ?, pickup_time = ?, delivery_enabled = ?, delivery_radius_km = ?, delivery_fee_cents = ?,
         shipping_enabled = ?, shipping_fee_cents = ?, free_shipping_over_cents = ?, shipping_note = ?,
         onsite_enabled = ?, remote_enabled = ?, at_location_enabled = ?, quote_form_json = ?,
@@ -2214,6 +2329,7 @@ export function updateProduct(id: string, userId: string, input: ProductInput) {
       input.brand,
       input.description,
       input.priceCents,
+      input.salePriceCents,
       saleCurrency(input),
       input.location,
       input.videoUrl,
@@ -2276,8 +2392,20 @@ export function updateProduct(id: string, userId: string, input: ProductInput) {
     );
     writeQuotePrice(id, userId, input);
     writePickupLead(id, userId, input.pickupLeadHours);
+    writeAddonsI18n(id, userId, input);
   }
   return result.changes > 0;
+}
+
+function writeAddonsI18n(id: string, userId: string | null, input: ProductInput) {
+  const values = [JSON.stringify(normalizeAddons(input.addons ?? [])), (input.titleEs ?? "").trim().slice(0, 160),
+    (input.descriptionEs ?? "").trim().slice(0, 5000), (input.buttonLabelEs ?? "").trim().slice(0, 60),
+    (input.pickupNoteEs ?? "").trim().slice(0, 1000)];
+  if (userId) {
+    db.prepare("UPDATE products SET addons_json = ?, title_es = ?, description_es = ?, button_label_es = ?, pickup_note_es = ? WHERE id = ? AND user_id = ?").run(...values, id, userId);
+  } else {
+    db.prepare("UPDATE products SET addons_json = ?, title_es = ?, description_es = ?, button_label_es = ?, pickup_note_es = ? WHERE id = ?").run(...values, id);
+  }
 }
 
 function writePickupLead(id: string, userId: string | null, hours: number) {
@@ -2371,15 +2499,59 @@ export function voidWaivedOpenFees(productId = "") {
      SET status = 'void'
      WHERE status IN ('pending', 'accrued', 'due', 'recorded')
        AND kind = 'listing'${scope}
-       AND product_id IN (SELECT id FROM products WHERE fee_exempt = 1)`,
-  ).run(...params);
+       AND product_id IN (SELECT id FROM products WHERE fee_exempt = 1 AND (fee_exempt_until = '' OR fee_exempt_until > ?))`,
+  ).run(...params, new Date().toISOString());
   db.prepare(
     `UPDATE twig_bills
      SET status = 'void'
      WHERE status IN ('pending', 'accrued', 'due', 'recorded')
        AND kind = 'quote'${scope}
-       AND product_id IN (SELECT id FROM products WHERE quote_fee_exempt = 1)`,
-  ).run(...params);
+       AND product_id IN (SELECT id FROM products WHERE quote_fee_exempt = 1 AND (fee_exempt_until = '' OR fee_exempt_until > ?))`,
+  ).run(...params, new Date().toISOString());
+}
+
+
+export function grantFeeExemptionMonths(sellerId: string, months: number, now = new Date()) {
+  const until = months > 0 ? addMonthsIso(now, months) : "";
+  db.prepare("UPDATE users SET fee_exempt_until = ? WHERE id = ?").run(until || "9999-12-31T00:00:00.000Z", sellerId);
+  const result = db.prepare(
+    "UPDATE products SET fee_exempt = 1, quote_fee_exempt = 1, fee_exempt_until = ?, updated_at = ? WHERE user_id = ?",
+  ).run(until, now.toISOString(), sellerId);
+  voidWaivedOpenFees();
+  return { until, listings: Number(result.changes) };
+}
+export function productFeeExemptActive(product: Pick<Product, "feeExempt" | "feeExemptUntil">, now = new Date()) {
+  return feeExemptActive(product.feeExempt, product.feeExemptUntil, now);
+}
+export function saveHubSettings(userId: string, hub: HubSettings) {
+  db.prepare("UPDATE users SET hub_json = ? WHERE id = ?").run(JSON.stringify(normalizeHub(hub)), userId);
+}
+export type FeedbackRecord = {
+  id: string; sellerId: string; name: string; email: string; eventDate: string; eventType: string;
+  rating: number; loved: string; improve: string; recommend: string; photos: string[];
+  signupEmail: string; createdAt: string;
+};
+export function insertFeedback(input: Omit<FeedbackRecord, "id" | "createdAt">) {
+  const id = `fb_${randomUUID()}`;
+  db.prepare(`INSERT INTO seller_feedback (id, seller_id, name, email, event_date, event_type, rating, loved, improve, recommend, photos_json, signup_email, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+    id, input.sellerId, input.name, input.email, input.eventDate, input.eventType, input.rating,
+    input.loved, input.improve, input.recommend, JSON.stringify(input.photos), input.signupEmail, new Date().toISOString());
+  return id;
+}
+export function listFeedback(sellerId: string): FeedbackRecord[] {
+  return many("SELECT * FROM seller_feedback WHERE seller_id = ? ORDER BY created_at DESC LIMIT 200", sellerId).map((row) => {
+    let photos: string[] = [];
+    try { const v = JSON.parse(str(row.photos_json)); if (Array.isArray(v)) photos = v.filter((x) => typeof x === "string"); } catch { photos = []; }
+    return { id: str(row.id), sellerId: str(row.seller_id), name: str(row.name), email: str(row.email),
+      eventDate: str(row.event_date), eventType: str(row.event_type), rating: num(row.rating),
+      loved: str(row.loved), improve: str(row.improve), recommend: str(row.recommend), photos,
+      signupEmail: str(row.signup_email), createdAt: str(row.created_at) };
+  });
+}
+export function listEmailSignups(sellerId: string) {
+  return many("SELECT signup_email, name, created_at FROM seller_feedback WHERE seller_id = ? AND signup_email != '' ORDER BY created_at DESC", sellerId)
+    .map((row) => ({ email: str(row.signup_email), name: str(row.name), createdAt: str(row.created_at) }));
 }
 
 export function setBillingMethod(userId: string, method: string) {
@@ -2461,7 +2633,7 @@ export function resumeCardAuthorization(userId: string) {
 
 export function listBillingListings(userId: string) {
   return many(
-    "SELECT id, title, cta, location, status, fee_exempt, paid_until, next_renewal_at, grace_until, billing_status, auto_renew, billing_anchor_day, billing_currency FROM products WHERE user_id = ? AND status IN ('published', 'deactivated')",
+    "SELECT id, title, cta, location, status, fee_exempt, fee_exempt_until, paid_until, next_renewal_at, grace_until, billing_status, auto_renew, billing_anchor_day, billing_currency FROM products WHERE user_id = ? AND status IN ('published', 'deactivated')",
     userId,
   ).map((row) => ({
     id: str(row.id),
@@ -2470,6 +2642,7 @@ export function listBillingListings(userId: string) {
     cta: str(row.cta),
     location: str(row.location),
     feeExempt: num(row.fee_exempt) === 1,
+    feeExemptUntil: str(row.fee_exempt_until),
     paidUntil: str(row.paid_until),
     nextRenewalAt: str(row.next_renewal_at),
     graceUntil: str(row.grace_until),
@@ -3048,14 +3221,15 @@ export function hasListingBillForPeriod(productId: string, periodKey: string) {
 
 export function listFeeListings(userId: string) {
   return many(
-    `SELECT id, cta, location, fee_exempt, paid_until, next_renewal_at, auto_renew, grace_until, billing_status, billing_currency, billing_anchor_day
+    `SELECT id, cta, location, fee_exempt, fee_exempt_until, paid_until, next_renewal_at, auto_renew, grace_until, billing_status, billing_currency, billing_anchor_day
      FROM products WHERE user_id = ? AND status = 'published'`,
     userId,
   ).map((row) => ({
     id: str(row.id),
     cta: str(row.cta),
     location: str(row.location),
-    feeExempt: num(row.fee_exempt) === 1,
+    feeExempt: feeExemptActive(num(row.fee_exempt) === 1, str(row.fee_exempt_until)),
+    feeExemptUntil: str(row.fee_exempt_until),
     paidUntil: str(row.paid_until) || null,
     nextRenewalAt: str(row.next_renewal_at) || null,
     autoRenew: num(row.auto_renew) === 1,
@@ -3388,6 +3562,7 @@ export function insertOrder(input: {
   fileLinks: string[];
   filePassword: string;
   lines?: OrderLine[];
+  addons?: OrderAddonLine[];
 }) {
   db.prepare(
     `INSERT INTO orders (
@@ -3396,14 +3571,14 @@ export function insertOrder(input: {
       payment_status, payment_provider, provider_payment_id,
       protection_status, protection_days, payout_status, payout_amount,
       refund_status, dispute_status,
-      stripe_session_id, src, variant_label, file_links, file_password, lines_json, created_at
+      stripe_session_id, src, variant_label, file_links, file_password, lines_json, addons_json, created_at
     ) VALUES (
       ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
       ?, ?, ?, ?, ?, ?, 'unpaid',
       'unpaid', '', '',
       'pending', ?, 'none', ?,
       'none', 'none',
-      NULL, ?, ?, ?, ?, ?, ?
+      NULL, ?, ?, ?, ?, ?, ?, ?
     )`,
   ).run(
     input.id,
@@ -3430,6 +3605,7 @@ export function insertOrder(input: {
     JSON.stringify(input.fileLinks),
     input.filePassword,
     JSON.stringify(input.lines ?? []),
+    JSON.stringify(input.addons ?? []),
     new Date().toISOString(),
   );
 }
@@ -3697,7 +3873,6 @@ export function listFollowing(followerId: string) {
     followerId,
   ).map((row) => ({
     username: str(row.username),
-    publicId: str(row.public_id),
     displayName: str(row.display_name),
     followedAt: str(row.followed_at),
     listings: num(row.listings),
@@ -3962,7 +4137,7 @@ export function updateReview(id: string, input: { overall: number; asDescribed: 
 
 export function reviewPlacement(id: string) {
   const row = one(
-    `SELECT seller.public_id AS username, COALESCE(p.slug, '') AS slug
+    `SELECT seller.username AS username, COALESCE(p.slug, '') AS slug
      FROM reviews r
      JOIN users seller ON seller.id = r.seller_id
      LEFT JOIN products p ON p.id = r.product_id
@@ -5023,8 +5198,8 @@ function ensureDemoFile() {
     JSON.stringify([file]),
     new Date().toISOString(),
   );
-  const ava = one("SELECT public_id FROM users WHERE id = 'usr_ava'");
-  const publicId = str(ava?.public_id).toLowerCase();
+  const ava = one("SELECT username FROM users WHERE id = 'usr_ava'");
+  const publicId = str(ava?.username).toLowerCase();
   if (!publicId) return;
   try {
     updateTag(`seller:${publicId}`);
@@ -5365,8 +5540,8 @@ function ensureAvaTee() {
     methods,
     personalization,
   );
-  const ava = one("SELECT public_id FROM users WHERE id = 'usr_ava'");
-  const publicId = str(ava?.public_id).toLowerCase();
+  const ava = one("SELECT username FROM users WHERE id = 'usr_ava'");
+  const publicId = str(ava?.username).toLowerCase();
   if (!publicId) return;
   try {
     updateTag(`seller:${publicId}`);
@@ -5562,8 +5737,8 @@ function ensureBalloonGarlandDemo() {
       auto_renew = 0
      WHERE id = 'prd_garland' AND user_id = 'usr_ava'`,
   ).run(description, pickupNote, pickup, images, optionsJson, variantsJson, methods);
-  const ava = one("SELECT public_id FROM users WHERE id = 'usr_ava'");
-  const publicId = str(ava?.public_id).toLowerCase();
+  const ava = one("SELECT username FROM users WHERE id = 'usr_ava'");
+  const publicId = str(ava?.username).toLowerCase();
   if (!publicId) return;
   try {
     updateTag(`seller:${publicId}`);
@@ -5651,8 +5826,8 @@ function ensureMobileHomeDemo() {
       auto_renew = 0
      WHERE id = 'prd_mobile' AND user_id = 'usr_ava'`,
   ).run(description, images, form);
-  const ava = one("SELECT public_id FROM users WHERE id = 'usr_ava'");
-  const publicId = str(ava?.public_id).toLowerCase();
+  const ava = one("SELECT username FROM users WHERE id = 'usr_ava'");
+  const publicId = str(ava?.username).toLowerCase();
   if (!publicId) return;
   try {
     updateTag(`seller:${publicId}`);
@@ -5749,8 +5924,8 @@ function ensureCustomStylingDemo() {
       auto_renew = 0
      WHERE id = 'prd_styling' AND user_id = 'usr_ava'`,
   ).run(description, images, form);
-  const ava = one("SELECT public_id FROM users WHERE id = 'usr_ava'");
-  const publicId = str(ava?.public_id).toLowerCase();
+  const ava = one("SELECT username FROM users WHERE id = 'usr_ava'");
+  const publicId = str(ava?.username).toLowerCase();
   if (!publicId) return;
   try {
     updateTag(`seller:${publicId}`);
@@ -5845,7 +6020,7 @@ function ensureDemoCategories() {
 }
 
 function fitsUsername(value: string) {
-  return /^[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])$/.test(value) && !isPrivateUsername(value) && !RESERVED_USERNAMES.has(value);
+  return USERNAME_PATTERN.test(value) && !isPrivateUsername(value) && !RESERVED_USERNAMES.has(value);
 }
 
 function freshPublicId(taken: Set<string>) {
@@ -5909,3 +6084,6 @@ ensureCustomStylingDemo();
 ensureCurrentDemoTwigs();
 ensurePublicIds();
 voidWaivedOpenFees();
+if (dbInitLockHeld) {
+  try { fs.unlinkSync(dbInitLockPath); } catch { /* already gone */ }
+}

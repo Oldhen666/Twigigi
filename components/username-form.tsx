@@ -40,7 +40,7 @@ export function UsernameForm({ username, next }: { username: string; next: strin
             onClick={(event) => event.stopPropagation()}
           >
             <h2 id="username-title" className="font-serif text-3xl">Username</h2>
-            <p className="mt-2 text-sm text-muted">Shown on your page. The link stays the same.</p>
+            <p className="mt-2 text-sm text-muted">This is your link: twigigi.com/username. If you change it, your old link keeps working and redirects to the new one.</p>
             <input type="hidden" name="next" value={next} />
             <input
               name="username"

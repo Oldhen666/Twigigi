@@ -131,6 +131,7 @@ export function BuyOfferFields({
 }) {
   const seededOptions = readOptions(seed, product);
   const [price, setPrice] = useState(seed?.fields.price ?? centsToInput(product?.priceCents ?? null));
+  const [salePrice, setSalePrice] = useState(seed?.fields.salePrice ?? centsToInput(product?.salePriceCents ?? null));
   const [unlimited, setUnlimited] = useState(seed ? seed.fields.quantityMode !== "limited" : product?.quantityAvailable == null);
   const [samePrice, setSamePrice] = useState(seed ? seed.fields.samePrice !== "0" : (product?.samePrice ?? true));
   const [options, setOptions] = useState<ProductOption[]>(seededOptions);
@@ -193,7 +194,7 @@ export function BuyOfferFields({
       return;
     }
     notify.current?.();
-  }, [price, unlimited, samePrice, options, variants, enabled, variable, pickup, ship, methods, cardUrl, interacEmail, interacQuestion, interacPassword, venmoUsername, paypalMe, paypalEmail, deliveryArea, sellerContact, sellerMode]);
+  }, [price, salePrice, unlimited, samePrice, options, variants, enabled, variable, pickup, ship, methods, cardUrl, interacEmail, interacQuestion, interacPassword, venmoUsername, paypalMe, paypalEmail, deliveryArea, sellerContact, sellerMode]);
   useEffect(() => {
     const allowed = new Set((digital ? paymentsForDigitalFile() : paymentsForCountry(payCountry)).map((method) => method.id));
     setMethods((current) => {
@@ -302,6 +303,22 @@ export function BuyOfferFields({
             <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-base text-ink" aria-hidden="true">$</span>
             <input name="price" inputMode="decimal" value={price} onChange={(event) => setPrice(event.target.value)} placeholder="129.00 (at least 0.50)" aria-label="price" className={`${inputClass} pl-6`} />
           </div>
+        </Field>
+
+        <Field label="sale price" optional error={errors?.salePrice}>
+          <div className="relative">
+            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-base text-ink" aria-hidden="true">$</span>
+            <input name="salePrice" inputMode="decimal" value={salePrice} onChange={(event) => setSalePrice(event.target.value)} placeholder="99.00 (optional)" aria-label="sale price" className={`${inputClass} pl-6`} />
+          </div>
+          {(() => {
+            const regular = parseDollars(price);
+            const sale = parseDollars(salePrice);
+            if (regular == null || sale == null || regular <= 0 || sale >= regular) {
+              return <p className="mt-1 text-sm text-muted">Optional. Leave blank for no sale — buyers see the regular price only. With a sale, every combination is discounted by the same percent.</p>;
+            }
+            const off = Math.round((1 - sale / regular) * 100);
+            return <p className="mt-1 text-sm text-muted">That is {off}% off. Buyers pay the sale price and still see the regular price crossed out.</p>;
+          })()}
         </Field>
 
         <fieldset>

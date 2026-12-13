@@ -54,6 +54,7 @@ export type User = {
   banned: boolean;
   publishRestricted: boolean;
   bio: string;
+  hub: import("@/lib/hub").HubSettings;
 };
 
 export type ProductOption = {
@@ -76,6 +77,8 @@ export type QuoteFormItem = {
 export type QuoteFormQuestion = {
   id: string;
   label: string;
+  labelEs?: string;
+  choicesEs?: string[];
   required: boolean;
   answer: "text" | "checks" | "choice" | "date" | "file";
   choices: string[];
@@ -90,6 +93,7 @@ export type QuoteForm = {
   items: QuoteFormItem[];
   questions: QuoteFormQuestion[];
   terms: string;
+  termsEs?: string;
 };
 
 export type ProductInput = {
@@ -101,6 +105,7 @@ export type ProductInput = {
   category: string;
   description: string;
   priceCents: number | null;
+  salePriceCents: number | null;
   quotePriceMode: "" | "custom" | "starting" | "range" | "set";
   quotePriceMaxCents: number | null;
   quotePriceUnit: "" | "project" | "hour" | "day" | "visit" | "sqft" | "item" | "custom";
@@ -153,6 +158,11 @@ export type ProductInput = {
   customProduct: boolean;
   buyerUpload: boolean;
   personalization: import("@/lib/personalization").PersonalizationConfig;
+  addons?: import("@/lib/addons").ProductAddon[];
+  titleEs?: string;
+  descriptionEs?: string;
+  buttonLabelEs?: string;
+  pickupNoteEs?: string;
 };
 
 export type Product = ProductInput & {
@@ -174,6 +184,12 @@ export type Product = ProductInput & {
   billingStatus: "" | "active" | "grace" | "paused" | "canceled" | "legacy_review";
   billingCurrency: string;
   feeExempt: boolean;
+  feeExemptUntil: string;
+  addons: import("@/lib/addons").ProductAddon[];
+  titleEs: string;
+  descriptionEs: string;
+  buttonLabelEs: string;
+  pickupNoteEs: string;
   quoteFeeExempt: boolean;
   demo: boolean;
   moderationStatus: "" | "restricted";
@@ -274,6 +290,7 @@ export type OrderRecord = {
   fileSentAt: string | null;
   fileIssue: string;
   lines: OrderLine[];
+  addons: import("@/lib/addons").OrderAddonLine[];
   reviewState: "requested" | "accepted" | "changes" | "declined";
   proposalNote: string;
   proposalCents: number;

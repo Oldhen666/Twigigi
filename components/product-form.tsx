@@ -14,6 +14,7 @@ import { PagePreview, readPagePreview, type PagePreviewDraft } from "@/component
 import { PhotoFrame } from "@/components/photo-frame";
 import { PublishAccount } from "@/components/publish-account";
 import { QuoteFormFields } from "@/components/quote-form-fields";
+import { AddonsEditor } from "@/components/addons-editor";
 import { QuotePriceFields } from "@/components/quote-price-fields";
 import { DescriptionEditor } from "@/components/description-editor";
 import { buttonClass, ghostClass, inputClass, labelClass } from "@/components/ui";
@@ -68,7 +69,7 @@ export function ProductForm({
   defaultEmail,
   cta,
   sellerName,
-  publicId = "",
+  username = "",
   guest = false,
   stripeReady = false,
   stripeStarted = false,
@@ -87,7 +88,7 @@ export function ProductForm({
   defaultEmail: string;
   cta: Cta;
   sellerName: string;
-  publicId?: string;
+  username?: string;
   guest?: boolean;
   stripeReady?: boolean;
   stripeStarted?: boolean;
@@ -437,6 +438,16 @@ export function ProductForm({
       if (Math.round(Number(value) * 100) < 50) return "Enter a price of at least $0.50.";
       return null;
     }
+    if (name === "salePrice") {
+      if (!value) return null;
+      if (!/^\d+(\.\d{1,2})?$/.test(value)) return "Enter a sale price like 99 or 99.50.";
+      if (Math.round(Number(value) * 100) < 50) return "Enter a sale price of at least $0.50.";
+      const regular = fieldValue(form, "price");
+      if (/^\d+(\.\d{1,2})?$/.test(regular) && Math.round(Number(value) * 100) >= Math.round(Number(regular) * 100)) {
+        return "Enter a sale price lower than the regular price.";
+      }
+      return null;
+    }
     if (name === "location") {
       if (cta === "file") return null;
       return cta === "buy" ? placeProblem(value) : value.length >= 2 ? null : "Add a public location, such as a city.";
@@ -769,7 +780,7 @@ export function ProductForm({
     const form = formRef.current;
     if (!form || (cta !== "buy" && cta !== "file")) return false;
     const problems: Record<string, string> = {};
-    for (const key of cta === "file" ? ["price"] : ["price", "location"]) {
+    for (const key of cta === "file" ? ["price", "salePrice"] : ["price", "salePrice", "location"]) {
       const problem = activeProblem(form, key);
       if (problem) problems[key] = problem;
     }
@@ -1320,6 +1331,24 @@ export function ProductForm({
         <Field label="Video link" error={visibleErrors.videoUrl}>
           <input name="videoUrl" defaultValue={textValue(draft, "videoUrl", product?.videoUrl ?? "")} placeholder="https://youtu.be/… (http or https)" className={inputClass} />
         </Field>
+        <details className="rounded-2xl border border-line bg-white p-4">
+          <summary className="cursor-pointer text-sm font-medium">Spanish version (opcional)</summary>
+          <p className="mt-2 text-sm text-muted">Shown when a customer switches your page to ES. Anything left blank falls back to English.</p>
+          <div className="mt-3 space-y-3">
+            <Field label="Título en español">
+              <input name="titleEs" defaultValue={product?.titleEs ?? ""} placeholder="Título del producto/servicio" className={inputClass} />
+            </Field>
+            <Field label="Descripción en español">
+              <textarea name="descriptionEs" defaultValue={product?.descriptionEs ?? ""} rows={4} placeholder="Descripción…" className={`${inputClass} h-auto py-3`} />
+            </Field>
+            <Field label="Texto del botón en español">
+              <input name="buttonLabelEs" defaultValue={product?.buttonLabelEs ?? ""} placeholder="Pedir ahora" className={inputClass} />
+            </Field>
+            <Field label="Nota de recogida en español">
+              <input name="pickupNoteEs" defaultValue={product?.pickupNoteEs ?? ""} placeholder="Recogida en…" className={inputClass} />
+            </Field>
+          </div>
+        </details>
       </Section>
 
       <Section title={file ? "Display photos" : "Photos"}>
@@ -1383,7 +1412,8 @@ export function ProductForm({
 
       {priced ? (
         <div className={step !== 2 ? "hidden" : undefined}>
-          <BuyOfferFields product={product} errors={visibleErrors} seed={fresh ? draft : null} onChange={fresh ? remember : undefined} digital={file} stripeReady={stripeReady} stripeStarted={stripeStarted} stripeCountry={stripeCountry} stripeNotice={stripeNotice} stripeReason={stripeReason} pending={pending} paymentDefaults={paymentDefaults} twigUrl={publicId && (savedSlug || product?.slug) ? productUrl(publicId, savedSlug || product?.slug || "") : ""} />
+          <BuyOfferFields product={product} errors={visibleErrors} seed={fresh ? draft : null} onChange={fresh ? remember : undefined} digital={file} stripeReady={stripeReady} stripeStarted={stripeStarted} stripeCountry={stripeCountry} stripeNotice={stripeNotice} stripeReason={stripeReason} pending={pending} paymentDefaults={paymentDefaults} twigUrl={username && (savedSlug || product?.slug) ? productUrl(username, savedSlug || product?.slug || "") : ""} />
+          {file ? null : <AddonsEditor initial={product?.addons ?? []} />}
           <Section title="Order email">
             <Field label="Email for new orders" error={visibleErrors.contactEmail}>
               <input name="contactEmail" type="email" defaultValue={emailValue(draft, product, defaultEmail)} placeholder="name@email.com (email)" className={inputClass} />

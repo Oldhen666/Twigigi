@@ -19,7 +19,8 @@ import { Stars } from "@/components/stars";
 import { toggleLikeAction, toggleSaved } from "@/lib/actions";
 import { twigigiFileHeld } from "@/lib/copyright";
 import { getCurrentUser } from "@/lib/auth";
-import { findUserById, getProductById, isFavorite, isGuestLiked, isLiked, likeCount, listProductReviews, readQuoteTwigSettings, sellerReviewSummary, soldCount } from "@/lib/db";
+import { findUserById, getProductById, isFavorite, isGuestLiked, isLiked, likeCount, listProductReviews, readQuoteTwigSettings, soldCount } from "@/lib/db";
+import { SellerIdentityForProduct, sellerImageFor } from "@/components/seller-identity";
 import { digitalPayMethods } from "@/lib/payments";
 import { collectsPersonalization } from "@/lib/personalization";
 import { readVisitor } from "@/lib/visitor";
@@ -27,19 +28,28 @@ import { categoryHref, categoryLabel, resolveCategory } from "@/lib/categories";
 import { appUrl, ctaCopy, formatDate, fulfillmentOptions, productUrl, videoEmbed, withSrc } from "@/lib/format";
 import { jsonLdScript, priceAmount, priceCurrency, productJsonLd, serviceJsonLd, startingPriceCents } from "@/lib/listing-meta";
 import { listingPrice } from "@/lib/quote-price";
+import { hasSalePrice, salePercent } from "@/lib/sale-price";
 import { sellerPath } from "@/lib/seller-route";
 import { storedUpload } from "@/lib/uploads";
+import { parseLang, pick, ui, withLang } from "@/lib/i18n";
+import { LangToggle } from "@/components/lang-toggle";
+import { formatMoney } from "@/lib/format";
 
 export async function ProductView({
   params,
+  searchParams,
 }: {
   params: Promise<{ username: string; product: string }>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
   await connection();
   const { username, product: slug } = await params;
-  const publicId = sellerPath(username, `/${slug}`);
-  if (!publicId) notFound();
-  const product = await requireLiveTwig(await getPublicProduct(publicId, slug));
+  const query = searchParams ? await searchParams : {};
+  const lang = parseLang(typeof query.lang === "string" ? query.lang : null);
+  const t = ui(lang);
+  const segment = sellerPath(username, `/${slug}`);
+  if (!segment) notFound();
+  const product = await requireLiveTwig(await getPublicProduct(segment, slug));
   if (!product) notFound();
   const account = await getCurrentUser();
   const saved = account ? isFavorite(account.id, product.id) : false;
@@ -48,14 +58,13 @@ export async function ProductView({
   const likes = likeCount(product.id);
   const sold = product.cta === "quote" ? null : soldCount(product.id);
   const reviews = listProductReviews(product.id);
-  const rating = sellerReviewSummary(product.userId);
   const reviewAverage = reviews.length ? reviews.reduce((sum, review) => sum + review.overall, 0) / reviews.length : null;
   const fileSeller = product.cta === "file" ? findUserById(product.userId) : null;
   const fileHeld = product.cta === "file" && twigigiFileHeld(product, fileSeller);
   const fileMethods = product.cta === "file" ? digitalPayMethods({ paypalEmail: getProductById(product.id)?.paypalEmail ?? "", stripeReady: Boolean(fileSeller?.stripeChargesEnabled) }) : [];
   const ownTwig = account?.publicId === product.publicId;
 
-  const canonical = productUrl(product.publicId, product.slug);
+  const canonical = productUrl(product.username, product.slug);
   const qr = (await QRCode.toString(withSrc(canonical, "qr"), {
     type: "svg",
     margin: 1,
@@ -63,7 +72,10 @@ export async function ProductView({
   })).replace(/<\?xml.*?\?>/, "");
   const options = fulfillmentOptions(product);
   const cta = ctaCopy(product.cta);
-  const buyLabel = product.cta === "buy" ? product.buttonLabel || cta.label : cta.label;
+  const { accent } = sellerImageFor(product);
+  const title = pick(lang, product.title, product.titleEs);
+  const buyLabel = product.cta === "buy" ? pick(lang, product.buttonLabel || cta.label, product.buttonLabelEs)
+    : product.cta === "quote" ? t.getQuote : product.cta === "contact" ? t.contact : cta.label;
   const showOptions = (product.cta === "buy" || product.cta === "file") && product.hasOptions && product.options.length > 0 && product.priceCents != null;
   const soldOut = (product.cta === "buy" || product.cta === "file") && product.quantityAvailable === 0;
   const personalized = product.cta === "buy" && collectsPersonalization(product.personalization);
@@ -75,6 +87,7 @@ export async function ProductView({
   const balloonDemo = product.slug === "balloon-garland";
   const image = product.images[0] ? `${appUrl()}${product.images[0]}` : undefined;
   const catalogProduct = product.cta === "buy" || product.cta === "file";
+  const onSale = catalogProduct && hasSalePrice(product.priceCents, product.salePriceCents ?? null);
   const startCents = catalogProduct ? startingPriceCents(product) : null;
   const jsonLd = product.cta === "quote"
     ? serviceJsonLd({ ...product, providerName: listedName }, canonical)
@@ -89,7 +102,8 @@ export async function ProductView({
       <article className="mt-2 bg-card shadow-[0_0_70px_rgba(28,25,21,0.28),0_24px_50px_rgba(28,25,21,0.16)] sm:rounded-[28px]">
         <header className="flex items-center justify-between px-4 py-3">
           <Logo />
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-2">
+            <LangToggle path={`/${product.username}/${product.slug}`} lang={lang} />
             <CopyLink url={canonical} />
             <Link href="/" aria-label="Close" className="grid size-8 place-items-center rounded-full text-ink hover:bg-paper-deep">
               <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
@@ -101,7 +115,7 @@ export async function ProductView({
         {balloonDemo ? <BalloonHero /> : product.images.length > 0 ? (
           <div className="flex snap-x snap-mandatory overflow-x-auto">
             {product.images.map((src, index) => (
-              <div key={src} className="relative aspect-square w-full shrink-0 snap-center bg-paper-deep">
+              <div key={src} className="relative aspect-[4/3] w-full shrink-0 snap-center bg-paper-deep sm:aspect-square">
                 <Image
                   src={src}
                   alt={`${product.title}, photo ${index + 1}`}
@@ -116,8 +130,8 @@ export async function ProductView({
           </div>
         ) : null}
         <div className="px-5 pt-4">
-          {product.cta === "file" ? null : <p className="text-xs uppercase tracking-[0.16em] text-muted">{product.location}</p>}
-          <h1 className="mt-2 font-serif text-4xl leading-tight">{product.title}</h1>
+          <SellerIdentityForProduct product={product} name={listedName} lang={lang} />
+          <h1 className="mt-4 font-serif text-4xl leading-tight">{title}</h1>
           {product.demo ? <p className="mt-2 text-sm text-muted">Demo</p> : null}
           {categoryLink ? (
             <p className="mt-2 text-sm text-muted">
@@ -146,12 +160,18 @@ export async function ProductView({
               <p className="mt-1 text-sm">{product.brand}</p>
             </div>
           ) : null}
+          {showOptions && startCents != null ? (
+            <p className="mt-2 font-serif text-3xl text-forest" style={accent ? { color: accent } : undefined}>
+              {listingPrice(product)}
+            </p>
+          ) : null}
           {showOptions ? (
             <BuyPicker
-              username={product.publicId}
+              username={product.username}
               slug={product.slug}
               currency={product.currency}
               priceCents={product.priceCents ?? 0}
+              salePriceCents={product.salePriceCents ?? null}
               buttonLabel={buyLabel}
               options={product.options}
               variants={product.variants}
@@ -160,7 +180,8 @@ export async function ProductView({
               cartPublicId={product.cta === "buy" && !personalized ? product.publicId : ""}
               productId={product.id}
               held={fileHeld}
-              note={personalized ? "Add personalization on the next page." : [product.pickupLeadHours > 0 ? `Order at least ${product.pickupLeadHours} hours ahead.` : "", product.pickupNote.trim()].filter(Boolean).join(" ")}
+              accent={accent}
+              note={personalized ? "Add personalization on the next page." : [product.pickupLeadHours > 0 ? t.orderAhead(product.pickupLeadHours) : "", pick(lang, product.pickupNote, product.pickupNoteEs).trim()].filter(Boolean).join(" ")}
             >
               {options.length > 0 ? (
                 <ul className="mt-3 flex flex-wrap gap-2">
@@ -171,15 +192,24 @@ export async function ProductView({
                   ))}
                 </ul>
               ) : null}
-              <SellerCredit username={product.publicId} name={product.displayName} rating={rating} productId={product.id} path={`/${product.publicId}/${product.slug}`} title={product.title} reporterName={account?.displayName ?? ""} reporterEmail={account?.email ?? ""} />
-              <ProductMarks productId={product.id} path={`/${product.publicId}/${product.slug}`} signedIn={Boolean(account)} ownTwig={ownTwig} saved={saved} liked={liked} likes={likes} sold={sold} />
+              <ProductMarks productId={product.id} path={`/${product.username}/${product.slug}`} signedIn={Boolean(account)} ownTwig={ownTwig} saved={saved} liked={liked} likes={likes} sold={sold} soldLabel={t.sold} />
               {product.cta === "file" ? <PayMethods methods={fileMethods} cardPaymentUrl="" /> : product.cta === "buy" ? <PayMethods methods={product.paymentMethods} cardPaymentUrl="" /> : null}
             </BuyPicker>
           ) : (
             <>
-              <p className="mt-2 font-serif text-3xl text-forest">
-                {listingPrice(product)}
-              </p>
+              {onSale ? (
+                <p className="mt-2 flex flex-wrap items-baseline gap-3">
+                  <span className="font-serif text-3xl text-danger">{listingPrice(product)}</span>
+                  <span className="text-lg text-muted line-through">{listingPrice({ ...product, salePriceCents: null })}</span>
+                  <span className="rounded-full bg-red-50 px-2 py-0.5 text-sm font-medium text-danger">
+                    Save {salePercent(product.priceCents, product.salePriceCents ?? null)}%
+                  </span>
+                </p>
+              ) : (
+                <p className="mt-2 font-serif text-3xl text-forest" style={accent ? { color: accent } : undefined}>
+                  {listingPrice(product)}
+                </p>
+              )}
               {product.cta === "file" ? (
                 <p className="mt-2 text-sm text-muted">Pay the seller with PayPal or a card. The file is emailed as soon as the payment is confirmed.</p>
               ) : null}
@@ -192,8 +222,7 @@ export async function ProductView({
                   ))}
                 </ul>
               ) : null}
-              <SellerCredit username={product.publicId} name={listedName} rating={rating} productId={product.id} path={`/${product.publicId}/${product.slug}`} title={product.title} reporterName={account?.displayName ?? ""} reporterEmail={account?.email ?? ""} />
-              <ProductMarks productId={product.id} path={`/${product.publicId}/${product.slug}`} signedIn={Boolean(account)} ownTwig={ownTwig} saved={saved} liked={liked} likes={likes} sold={sold} />
+              <ProductMarks productId={product.id} path={`/${product.username}/${product.slug}`} signedIn={Boolean(account)} ownTwig={ownTwig} saved={saved} liked={liked} likes={likes} sold={sold} soldLabel={t.sold} />
               {product.cta === "file" ? <PayMethods methods={fileMethods} cardPaymentUrl="" /> : product.cta === "buy" ? <PayMethods methods={product.paymentMethods} cardPaymentUrl="" /> : null}
             </>
           )}
@@ -206,7 +235,7 @@ export async function ProductView({
             <span className="flex h-14 items-center justify-center rounded-2xl bg-paper-deep text-lg text-muted">This file is not available</span>
           ) : product.cta === "buy" && personalized && product.priceCents != null ? (
             <>
-              <Link href={`/${product.publicId}/${product.slug}/buy`} className="flex h-14 items-center justify-center rounded-2xl bg-forest text-lg text-card">
+              <Link href={withLang(`/${product.username}/${product.slug}/buy`, lang)} style={accent ? { background: accent } : undefined} className="flex h-14 items-center justify-center rounded-2xl bg-forest text-lg text-card">
                 {buyLabel}
               </Link>
               <p className="mt-2 text-center text-sm text-muted">Add personalization on the next page.</p>
@@ -215,20 +244,34 @@ export async function ProductView({
             <>
               <AddToCart
                 publicId={product.publicId}
+                username={product.username}
                 productId={product.id}
                 cap={product.quantityAvailable == null ? 20 : Math.min(20, product.quantityAvailable)}
                 label={buyLabel}
               />
             </>
           ) : (
-            <Link href={`/${product.publicId}/${product.slug}/${cta.href}`} className="flex h-14 items-center justify-center rounded-2xl bg-forest text-lg text-card">
+            <Link href={withLang(`/${product.username}/${product.slug}/${cta.href}`, lang)} style={accent ? { background: accent } : undefined} className="flex h-14 items-center justify-center rounded-2xl bg-forest text-lg text-card">
               {buyLabel}
             </Link>
           )}
         </div>
         )}
         <div className="space-y-5 px-5 py-5">
-          <RichDescription text={product.description} />
+          <RichDescription text={pick(lang, product.description, product.descriptionEs)} />
+          {product.addons.length > 0 ? (
+            <section>
+              <h2 className="font-serif text-2xl">{t.addOns}</h2>
+              <ul className="mt-3 space-y-2">
+                {product.addons.map((addon) => (
+                  <li key={addon.id} className="flex items-center justify-between rounded-2xl border border-line bg-white px-4 py-3 text-sm">
+                    <span className="font-medium">{pick(lang, addon.label, addon.labelEs)}</span>
+                    <span className="text-muted">+{formatMoney(addon.priceCents, product.currency)}{addon.perEach ? ` ${t.each}` : ""}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           {reviews.length > 0 && reviewAverage != null ? (
             <section>
               <div className="flex items-start justify-between gap-4">
@@ -282,9 +325,16 @@ export async function ProductView({
             </div>
           ) : null}
           <div id="share" className="space-y-4">
-            <h2 className="font-serif text-2xl">Share this Twig</h2>
+            <h2 className="font-serif text-2xl">{t.share}</h2>
             <ShareBar url={canonical} title={product.title} image={image} qr={qr} />
           </div>
+          <footer className="border-t border-line pt-4 text-center">
+            <p className="text-sm text-muted">
+              {t.poweredBy} ·{" "}
+              <Link href="/start" className="font-medium text-forest underline-offset-2 hover:underline">{t.createYourPage}</Link>
+            </p>
+            <ReportListing productId={product.id} path={`/${product.username}/${product.slug}`} title={product.title} defaultName={account?.displayName ?? ""} defaultEmail={account?.email ?? ""} />
+          </footer>
         </div>
       </article>
       </BalloonFrame>
@@ -297,45 +347,6 @@ export async function ProductView({
   );
 }
 
-function SellerCredit({
-  username,
-  name,
-  rating,
-  productId,
-  path,
-  title,
-  reporterName,
-  reporterEmail,
-}: {
-  username: string;
-  name: string;
-  rating: { average: number | null; count: number };
-  productId: string;
-  path: string;
-  title: string;
-  reporterName: string;
-  reporterEmail: string;
-}) {
-  return (
-    <div className="mt-3">
-      <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted">
-        <span>
-          Listed by{" "}
-          <Link href={`/${username}`} className="text-ink underline-offset-2 hover:underline">{name}</Link>
-        </span>
-        {rating.count > 0 && rating.average != null ? (
-          <span className="inline-flex items-center gap-1 text-forest">
-            <Stars value={rating.average} />
-            <span className="font-medium text-ink">{rating.average.toFixed(1)}</span>
-            <span className="text-muted">({rating.count})</span>
-          </span>
-        ) : null}
-      </p>
-      <ReportListing productId={productId} path={path} title={title} defaultName={reporterName} defaultEmail={reporterEmail} />
-    </div>
-  );
-}
-
 function ProductMarks({
   productId,
   path,
@@ -345,6 +356,7 @@ function ProductMarks({
   liked,
   likes,
   sold,
+  soldLabel,
 }: {
   productId: string;
   path: string;
@@ -354,6 +366,7 @@ function ProductMarks({
   liked: boolean;
   likes: number;
   sold: number | null;
+  soldLabel: string;
 }) {
   const login = `/login?next=${encodeURIComponent(path)}`;
   return (
@@ -361,7 +374,7 @@ function ProductMarks({
       {ownTwig ? (
         <span className="inline-flex h-6 items-center gap-1.5 text-muted">
           <HeartIcon filled={false} />
-          <span className="text-sm leading-none text-ink">{likes}</span>
+          {likes > 0 ? <span className="text-sm leading-none text-ink">{likes}</span> : null}
         </span>
       ) : (
         <form action={toggleLikeAction} className="flex items-center">
@@ -369,11 +382,11 @@ function ProductMarks({
           <input type="hidden" name="next" value={path} />
           <button aria-label={liked ? "Unlike" : "Like"} className={`inline-flex h-6 items-center gap-1.5 bg-transparent p-0 leading-none ${liked ? "text-forest" : "text-muted"}`}>
             <HeartIcon filled={liked} />
-            <span className="text-sm leading-none text-ink">{likes}</span>
+            {likes > 0 ? <span className="text-sm leading-none text-ink">{likes}</span> : null}
           </button>
         </form>
       )}
-      {sold == null ? null : <span className="inline-flex h-6 items-center text-sm leading-none text-ink">{sold} sold</span>}
+      {sold == null || sold === 0 ? null : <span className="inline-flex h-6 items-center text-sm leading-none text-ink">{sold} {soldLabel}</span>}
       {ownTwig ? null : signedIn ? (
         <form action={toggleSaved} className="flex items-center">
           <input type="hidden" name="productId" value={productId} />

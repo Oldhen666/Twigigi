@@ -45,7 +45,7 @@ async function TwigsScreen() {
               card: (
                 <TwigCard
                   product={product}
-                  publicId={user.publicId}
+                  username={user.username}
                   acting={acting}
                   selectable
                   canDelete={picks.find((item) => item.id === product.id)?.canDelete ?? false}

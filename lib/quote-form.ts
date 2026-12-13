@@ -1,6 +1,9 @@
 import type { QuoteForm, QuoteFormQuestion } from "@/lib/types";
 
-const MAX_LINES = 8;
+export const MAX_QUOTE_QUESTIONS = 20;
+export const MAX_QUOTE_ITEMS = 8;
+export const MAX_QUOTE_CHOICES = 16;
+const MAX_LINES = MAX_QUOTE_ITEMS;
 
 export function blankQuoteForm(): QuoteForm {
   return {
@@ -40,10 +43,11 @@ export function normalizeQuoteForm(value: unknown): QuoteForm {
       .map((item, index) => cleanItem(item, index))
       .filter((item) => item.description),
     questions: questions
-      .slice(0, MAX_LINES)
+      .slice(0, MAX_QUOTE_QUESTIONS)
       .map((item, index) => cleanQuestion(item, index))
       .filter((item) => item.label),
     terms: typeof row.terms === "string" ? row.terms.trim().slice(0, 1000) : "",
+    termsEs: typeof row.termsEs === "string" ? row.termsEs.trim().slice(0, 1000) : "",
   };
 }
 
@@ -62,19 +66,23 @@ function cleanQuestion(item: unknown, index: number): QuoteFormQuestion {
         .filter((choice): choice is string => typeof choice === "string")
         .map((choice) => choice.trim().slice(0, 80))
         .filter(Boolean)
-        .slice(0, 12)
+        .slice(0, MAX_QUOTE_CHOICES)
     : [];
   const id = typeof record.id === "string" && record.id ? record.id.slice(0, 40) : `q-${index + 1}`;
-  const label = typeof record.label === "string" ? record.label.trim().slice(0, 120) : "";
+  const label = typeof record.label === "string" ? record.label.trim().slice(0, 160) : "";
+  const labelEs = typeof record.labelEs === "string" ? record.labelEs.trim().slice(0, 160) : "";
+  const choicesEs = Array.isArray(record.choicesEs)
+    ? record.choicesEs.map((c) => (typeof c === "string" ? c.trim().slice(0, 80) : "")).slice(0, MAX_QUOTE_CHOICES)
+    : [];
   const required = record.required === true;
   const answer = questionAnswer(record.answer);
   if (answer === "date" || answer === "file") {
-    return { id, label, required, answer, choices: [] };
+    return { id, label, labelEs, required, answer, choices: [], choicesEs: [] };
   }
   if ((answer === "checks" || answer === "choice") && choices.length > 0) {
-    return { id, label, required, answer, choices };
+    return { id, label, labelEs, required, answer, choices, choicesEs };
   }
-  return { id, label, required, answer: "text", choices: [] };
+  return { id, label, labelEs, required, answer: "text", choices: [], choicesEs: [] };
 }
 
 function questionAnswer(value: unknown): QuoteFormQuestion["answer"] {

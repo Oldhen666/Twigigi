@@ -40,7 +40,15 @@ function previewPrice(cta: Cta, formData: FormData) {
   }
   const price = text(formData, "price");
   if (!/^\d+(\.\d{1,2})?$/.test(price)) return cta === "buy" || cta === "file" ? "Add a price" : "Pricing on request";
-  return formatMoney(Math.round(Number(price) * 100), saleCurrency({ cta, location: text(formData, "location") }));
+  const regular = Math.round(Number(price) * 100);
+  const saleRaw = text(formData, "salePrice");
+  if (/^\d+(\.\d{1,2})?$/.test(saleRaw)) {
+    const sale = Math.round(Number(saleRaw) * 100);
+    if (sale >= 50 && sale < regular) {
+      return `${formatMoney(sale, saleCurrency({ cta, location: text(formData, "location") }))} (was ${formatMoney(regular, saleCurrency({ cta, location: text(formData, "location") }))})`;
+    }
+  }
+  return formatMoney(regular, saleCurrency({ cta, location: text(formData, "location") }));
 }
 
 export function readPagePreview(formData: FormData, images: string[], cta: Cta, sellerName: string): PagePreviewDraft {

@@ -41,6 +41,7 @@ export type CartCatalogItem = {
 
 export function CartCheckout({
   publicId,
+  username,
   sellerName,
   catalog,
   defaultName,
@@ -48,6 +49,7 @@ export function CartCheckout({
   mode = "cart",
 }: {
   publicId: string;
+  username: string;
   sellerName: string;
   catalog: CartCatalogItem[];
   defaultName: string;
@@ -148,7 +150,7 @@ export function CartCheckout({
     return (
       <div className="mt-6">
         <p className="text-muted">Add your details in the cart before checkout.</p>
-        <Link href={`/${publicId}/cart`} className={`${buttonClass} mt-4`}>Back to cart</Link>
+        <Link href={`/${username}/cart`} className={`${buttonClass} mt-4`}>Back to cart</Link>
       </div>
     );
   }
@@ -156,7 +158,7 @@ export function CartCheckout({
     return (
       <div className="mt-6">
         <p className="text-muted">Nothing here yet.</p>
-        <Link href={`/${publicId}`} className={`${buttonClass} mt-4`}>
+        <Link href={`/${username}`} className={`${buttonClass} mt-4`}>
           See {sellerName}
         </Link>
       </div>
@@ -245,11 +247,11 @@ export function CartCheckout({
         })}
       </ul>
       {mode === "cart" ? (
-        <Link href={`/${publicId}`} className="inline-block text-sm font-medium text-forest">
+        <Link href={`/${username}`} className="inline-block text-sm font-medium text-forest">
           Add more products from {sellerName}
         </Link>
       ) : (
-        <Link href={`/${publicId}/cart`} className="inline-block text-sm text-muted">← Back to cart</Link>
+        <Link href={`/${username}/cart`} className="inline-block text-sm text-muted">← Back to cart</Link>
       )}
 
       {mode === "checkout" ? (
@@ -465,7 +467,7 @@ export function CartCheckout({
     setCartGaps(gaps);
     if (gaps.length > 0) return;
     writeCheckoutDraft(publicId, next);
-    router.push(`/${publicId}/cart/checkout`);
+    router.push(`/${username}/cart/checkout`);
   }
 
   function openReview() {

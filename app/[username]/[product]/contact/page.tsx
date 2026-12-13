@@ -13,20 +13,20 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: { params: Promise<{ username: string; product: string }> }) {
   const { username, product } = await params;
-  const publicId = sellerPath(username, `/${product}/contact`);
-  const item = publicId ? await requireLiveTwig(await getPublicProduct(publicId, product)) : null;
+  const segment = sellerPath(username, `/${product}/contact`);
+  const item = segment ? await requireLiveTwig(await getPublicProduct(segment, product)) : null;
   return { title: item ? `Contact about ${item.title}` : "Contact", robots: { index: false, follow: false } };
 }
 
 async function ContactDetails({ params }: { params: Promise<{ username: string; product: string }> }) {
   const { username, product: slug } = await params;
-  const publicId = sellerPath(username, `/${slug}/contact`);
-  const product = publicId ? await requireLiveTwig(await getPublicProduct(publicId, slug)) : null;
+  const segment = sellerPath(username, `/${slug}/contact`);
+  const product = segment ? await requireLiveTwig(await getPublicProduct(segment, slug)) : null;
   if (!product || product.cta !== "contact") notFound();
   return (
     <Stage>
       <div className="bg-card px-5 py-6 sm:rounded-[28px] sm:shadow-[0_24px_80px_rgba(70,48,16,0.08)]">
-        <Link href={`/${product.publicId}/${product.slug}`} className="text-sm text-muted">
+        <Link href={`/${product.username}/${product.slug}`} className="text-sm text-muted">
           ← {product.title}
         </Link>
         <h1 className="mt-3 font-serif text-4xl">Contact {product.displayName}</h1>

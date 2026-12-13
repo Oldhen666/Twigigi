@@ -173,6 +173,7 @@ export function SellerStore({
         </ul>
       </section>
 
+      {reviews.length > 0 ? (
       <section id="reviews" className="mt-12 scroll-mt-6 border-t border-line pt-8">
         <div className="flex items-end justify-between gap-4">
           <h2 className="font-serif text-3xl">Reviews</h2>
@@ -216,6 +217,7 @@ export function SellerStore({
           ))}
         </ul>
       </section>
+      ) : null}
     </div>
   );
 }
@@ -225,7 +227,7 @@ function LikeControl({ product, canLike, returnTo }: { product: ShopListing; can
   const face = (
     <>
       <HeartIcon filled={product.liked} />
-      <span className="text-sm leading-none text-ink">{product.likes}</span>
+      {product.likes > 0 ? <span className="text-sm leading-none text-ink">{product.likes}</span> : null}
     </>
   );
   if (!canLike) {
