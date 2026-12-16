@@ -179,10 +179,7 @@ export async function fetchCanadaBuys(): Promise<BidOpportunity[]> {
 
 let apcCache: { at: number; data: BidOpportunity[]; status: string } | null = null;
 
-const APC_QUERIES = [
-  "modular building", "prefabricated", "portable building", "tent", "shelter",
-  "steel building", "metal building", "storage building", "shed", "fencing", "garage",
-];
+const APC_QUERIES = ["modular building", "tent", "steel building", "shed", "fencing"];
 
 type ApcRecord = Record<string, unknown>;
 function str(v: unknown): string {
