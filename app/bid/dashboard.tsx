@@ -13,6 +13,10 @@ type Lang = keyof typeof T;
 const I = ({ d }: { d: string }) => (
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0"><path d={d} /></svg>
 );
+const TYPE_CLS: Record<string, string> = {
+  RFP: "bg-blue-700", RFQ: "bg-emerald-600", RFI: "bg-amber-500", ITT: "bg-violet-600",
+  "SO/SA": "bg-cyan-600", "Invitation to Qualify": "bg-rose-600", Other: "bg-slate-500",
+};
 const ICON = {
   inbox: "M22 12h-6l-2 3h-4l-2-3H2 M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.7 4H7.3a2 2 0 0 0-1.8 1.1z",
   follow: "M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21 7 14.2 2 9.3l6.9-1z",
@@ -124,14 +128,18 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
           {filtered.slice(0, shown).map((i) => (
             <li key={i.source + i.ref + i.title}>
               <button onClick={() => pick(i)} className={`w-full px-4 py-3 text-left ${sel?.ref === i.ref && sel?.source === i.source ? "bg-blue-50" : "hover:bg-slate-50"}`}>
-                <span className="flex items-center gap-2 text-xs">
-                  <span className="rounded bg-blue-700 px-1.5 py-0.5 font-bold text-white">{i.type}</span>
-                  <span className="font-semibold">{i.source}</span>
-                  <span className="ml-auto text-slate-500">{i.closing}</span>
+                <span className="flex items-center gap-2">
+                  <span className="flex h-6 w-6 items-center justify-center rounded bg-slate-800 text-[10px] font-bold text-white">{i.source === "APC" ? "AB" : "CA"}</span>
+                  <span className="text-sm font-bold text-slate-900">{i.buyer || i.source}</span>
+                  <span className="ml-auto text-xs text-slate-500">{i.closing}</span>
+                </span>
+                <span className="mt-1.5 flex items-center gap-2 text-xs">
+                  <span className={`rounded px-1.5 py-0.5 font-bold text-white ${TYPE_CLS[i.type] ?? "bg-slate-500"}`}>{i.type}</span>
+                  <span className="text-slate-500">{i.source} · {i.solicitation}</span>
                 </span>
                 <span className="mt-1 block text-sm font-semibold leading-snug">{i.title}</span>
                 <span className="mt-0.5 block truncate text-xs text-slate-500">
-                  {vlabel[i.verdict]} · {i.daysLeft} {t.days}{i.buyer ? ` · ${i.buyer}` : ""}
+                  {vlabel[i.verdict]} · {i.daysLeft} {t.days}
                 </span>
               </button>
             </li>
