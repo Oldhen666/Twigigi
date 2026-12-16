@@ -51,12 +51,16 @@ function parseCsv(text: string): Record<string, string>[] {
   });
 }
 
+let cache: { at: number; data: BidOpportunity[] } | null = null;
+
 export async function fetchCanadaBuys(): Promise<BidOpportunity[]> {
+  if (cache && Date.now() - cache.at < 3600_000) return cache.data;
+  // CSV is ~6.6MB, over Next's 2MB data-cache limit: bypass it, cache in memory.
   const res = await fetch(
     "https://canadabuys.canada.ca/opendata/pub/openTenderNotice-ouvertAvisAppelOffres.csv",
-    { next: { revalidate: 3600 } },
+    { cache: "no-store", headers: { "user-agent": "TwigigiBid/0.1 (tender screening test)" } },
   );
-  if (!res.ok) return [];
+  if (!res.ok) return cache?.data ?? [];
   const rows = parseCsv(await res.text());
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -95,5 +99,7 @@ export async function fetchCanadaBuys(): Promise<BidOpportunity[]> {
     });
   }
   const rank = { follow: 0, watch: 1, skip: 2 };
-  return out.sort((a, b) => rank[a.verdict] - rank[b.verdict] || b.score - a.score || a.closing.localeCompare(b.closing));
+  const data = out.sort((a, b) => rank[a.verdict] - rank[b.verdict] || b.score - a.score || a.closing.localeCompare(b.closing));
+  cache = { at: Date.now(), data };
+  return data;
 }
