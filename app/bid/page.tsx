@@ -26,10 +26,15 @@ function Row({ item }: { item: BidOpportunity }) {
           <span key={l} className="rounded-full border border-line px-2 py-0.5">{l}</span>
         ))}
       </div>
-      <p className="mt-2 font-medium leading-snug">{item.title}</p>
+      <p className="mt-2 font-medium leading-snug">
+        {item.url ? (
+          <a href={item.url} target="_blank" rel="noreferrer" className="underline decoration-line underline-offset-4 hover:decoration-forest">{item.title}</a>
+        ) : item.title}
+      </p>
       <p className="mt-1 text-xs text-muted">
         {item.solicitation} {item.category ? `· ${item.category}` : ""}
         {item.veto.length ? ` · 否决：${item.veto.join("、")}` : ""}
+        {item.url ? <> · <a href={item.url} target="_blank" rel="noreferrer" className="underline underline-offset-2">查看公告 ↗</a></> : null}
       </p>
     </li>
   );

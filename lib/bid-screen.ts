@@ -14,6 +14,7 @@ export type BidOpportunity = {
   veto: string[];
   verdict: "follow" | "watch" | "skip";
   source: string;
+  url: string;
 };
 
 const PROFILE: Record<string, string[]> = {
@@ -96,6 +97,7 @@ export async function fetchCanadaBuys(): Promise<BidOpportunity[]> {
       veto,
       verdict: veto.length ? "skip" : score >= 3 ? "follow" : "watch",
       source: "CanadaBuys",
+      url: r["noticeURL-URLavis-eng"] || "",
     });
   }
   const rank = { follow: 0, watch: 1, skip: 2 };
