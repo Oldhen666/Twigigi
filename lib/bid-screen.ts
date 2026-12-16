@@ -196,17 +196,23 @@ export async function fetchAPC(): Promise<{ items: BidOpportunity[]; status: str
   let lastError = "";
   for (const query of APC_QUERIES) {
     try {
-      const res = await fetch("https://purchasing.alberta.ca/api/opportunity/search", {
-        method: "POST",
-        cache: "no-store",
-        headers: { "content-type": "application/json", "user-agent": "TwigigiBid/0.2 (tender screening test)" },
-        body: JSON.stringify({
-          query,
-          limit: 20,
-          offset: 0,
-          filter: { statuses: ["OPEN"] },
-        }),
-      });
+      const payloads = [
+        { query, limit: 20, offset: 0, filter: { statuses: ["OPEN"] } },
+        { query, pageSize: 20, page: 0, statuses: ["OPEN"] },
+        { searchText: query, limit: 20, offset: 0 },
+        { query, limit: 20, offset: 0 },
+      ];
+      let res: Response | null = null;
+      for (const payload of payloads) {
+        res = await fetch("https://purchasing.alberta.ca/api/opportunity/search", {
+          method: "POST",
+          cache: "no-store",
+          headers: { "content-type": "application/json", "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36" },
+          body: JSON.stringify(payload),
+        });
+        if (res.ok) break;
+      }
+      if (!res) continue;
       if (!res.ok) { lastError = `HTTP ${res.status}`; continue; }
       const json = (await res.json()) as { values?: ApcRecord[] };
       ok++;
