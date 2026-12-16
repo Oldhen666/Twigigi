@@ -88,7 +88,7 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
   async function pick(i: BidOpportunity) {
     setSel(i); setDetail(null); setLoading(true);
     try {
-      const r = await fetch(`/api/bid/detail?source=${encodeURIComponent(i.source)}&id=${encodeURIComponent(i.ref)}`);
+      const r = await fetch(`/api/bid/detail?source=${encodeURIComponent(i.source)}&id=${encodeURIComponent(i.ref)}&lang=${lang}`);
       if (r.ok) {
         const d = await r.json();
         setDetail(d);
