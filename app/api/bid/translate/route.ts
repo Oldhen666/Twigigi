@@ -1,0 +1,22 @@
+import { NextResponse } from "next/server";
+import { getCurrentUser } from "@/lib/auth";
+
+const cache = new Map<string, string>();
+export async function POST(request: Request) {
+  const user = await getCurrentUser();
+  if (!user || user.role !== "admin") return NextResponse.json({ error: "admin only" }, { status: 403 });
+  const { texts } = (await request.json()) as { texts: string[] };
+  const out: string[] = [];
+  for (const text of (texts ?? []).slice(0, 60)) {
+    if (cache.has(text)) { out.push(cache.get(text)!); continue; }
+    try {
+      const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q=${encodeURIComponent(text.slice(0, 800))}`;
+      const res = await fetch(url, { cache: "no-store" });
+      const json = (await res.json()) as unknown[][];
+      const zh = (json[0] as [string][]).map((p) => p[0]).join("");
+      cache.set(text, zh || text);
+      out.push(zh || text);
+    } catch { out.push(text); }
+  }
+  return NextResponse.json({ texts: out });
+}

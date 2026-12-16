@@ -47,26 +47,44 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
   const [sel, setSel] = useState<BidOpportunity | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [loading, setLoading] = useState(false);
+  const [marks, setMarks] = useState<Record<string, string>>({});
+  const [zh, setZh] = useState<Record<string, string>>({});
+  useEffect(() => { try { setMarks(JSON.parse(localStorage.getItem("bid-marks") ?? "{}")); } catch {} }, []);
+  const keyOf = (i: BidOpportunity) => i.source + ":" + i.ref;
+  const verdictOf = (i: BidOpportunity) => marks[keyOf(i)] ?? i.verdict;
+  function mark(i: BidOpportunity, v: string) {
+    const next = { ...marks, [keyOf(i)]: v };
+    setMarks(next); localStorage.setItem("bid-marks", JSON.stringify(next));
+  }
   useEffect(() => { const s = localStorage.getItem("bid-lang"); if (s === "en" || s === "zh") setLang(s); }, []);
   const t = T[lang];
   const types = useMemo(() => [...new Set(items.map((i) => i.type))].sort(), [items]);
   const counts = useMemo(() => ({
     all: items.length,
-    follow: items.filter((i) => i.verdict === "follow").length,
-    watch: items.filter((i) => i.verdict === "watch").length,
-    skip: items.filter((i) => i.verdict === "skip").length,
-  }), [items]);
+    follow: items.filter((i) => verdictOf(i) === "follow").length,
+    watch: items.filter((i) => verdictOf(i) === "watch").length,
+    skip: items.filter((i) => verdictOf(i) === "skip").length,
+  }), [items, marks]);
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const out = items.filter((i) =>
       (type === "all" || i.type === type) && (source === "all" || i.source === source) &&
-      (verdict === "all" || i.verdict === verdict) &&
+      (verdict === "all" || verdictOf(i) === verdict) &&
       (!needle || (i.title + " " + i.buyer + " " + i.solicitation).toLowerCase().includes(needle)));
     if (sort === "closing") out.sort((a, b) => a.closing.localeCompare(b.closing));
     else if (sort === "newest") out.sort((a, b) => b.posted.localeCompare(a.posted));
     else out.sort((a, b) => b.score - a.score || a.closing.localeCompare(b.closing));
     return out;
-  }, [items, q, type, source, verdict, sort]);
+  }, [items, q, type, source, verdict, sort, marks]);
+  useEffect(() => {
+    if (lang !== "zh") return;
+    const need = filtered.slice(0, shown).map((i) => i.title).filter((x) => !zh[x]);
+    if (!need.length) return;
+    fetch("/api/bid/translate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ texts: need }) })
+      .then((r) => r.json()).then((d) => {
+        const next = { ...zh }; need.forEach((x, idx) => (next[x] = d.texts?.[idx] ?? x)); setZh(next);
+      }).catch(() => {});
+  }, [lang, filtered, shown]);
   async function pick(i: BidOpportunity) {
     setSel(i); setDetail(null); setLoading(true);
     try {
@@ -137,9 +155,9 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
                   <span className={`rounded px-1.5 py-0.5 font-bold text-white ${TYPE_CLS[i.type] ?? "bg-slate-500"}`}>{i.type}</span>
                   <span className="text-slate-500">{i.source} · {i.solicitation}</span>
                 </span>
-                <span className="mt-1 block text-sm font-semibold leading-snug">{i.title}</span>
+                <span className="mt-1 block text-sm font-semibold leading-snug">{lang === "zh" ? (zh[i.title] ?? i.title) : i.title}</span>
                 <span className="mt-0.5 block truncate text-xs text-slate-500">
-                  {vlabel[i.verdict]} · {i.daysLeft} {t.days}
+                  {vlabel[verdictOf(i)]} · {i.daysLeft} {t.days}
                 </span>
               </button>
             </li>
@@ -157,7 +175,15 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
         {sel && (
           <>
             <p className="text-xs font-semibold text-slate-500">{sel.type} · {sel.source} · {sel.solicitation}</p>
-            <h2 className="mt-1 text-2xl font-bold leading-snug">{sel.title}</h2>
+            <h2 className="mt-1 text-2xl font-bold leading-snug">{lang === "zh" ? (zh[sel.title] ?? sel.title) : sel.title}</h2>
+            <div className="mt-3 flex gap-2">
+              {(["follow", "watch", "skip"] as const).map((v) => (
+                <button key={v} onClick={() => mark(sel, v)}
+                  className={`rounded-md px-3 py-1.5 text-sm font-semibold ${verdictOf(sel) === v ? "bg-blue-700 text-white" : "border border-slate-300 text-slate-600 hover:bg-slate-100"}`}>
+                  {v === "follow" ? "★ " : ""}{vlabel[v]}
+                </button>
+              ))}
+            </div>
             {loading && <p className="mt-4 text-sm text-slate-500">{t.loading}</p>}
             {detail?.verdict && (
               <section className="mt-5 rounded-md border border-slate-200 bg-white p-4 text-sm">
