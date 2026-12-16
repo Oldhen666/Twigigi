@@ -205,7 +205,6 @@ export async function fetchAPC(): Promise<{ items: BidOpportunity[]; status: str
           limit: 20,
           offset: 0,
           filter: { statuses: ["OPEN"] },
-          sortOptions: [{ field: "PostDateTime", direction: "desc" }],
         }),
       });
       if (!res.ok) { lastError = `HTTP ${res.status}`; continue; }
@@ -234,6 +233,6 @@ export async function fetchAPC(): Promise<{ items: BidOpportunity[]; status: str
   }
   const data = sortOpportunities(lastMonth([...seen.values()]));
   const status = ok > 0 ? `APC 已接入（${ok}/${APC_QUERIES.length} 个查询成功，含 AHS/市政/学校公告）` : `APC 暂时拉不到（${lastError || "未知错误"}），以下仅 CanadaBuys`;
-  apcCache = { at: Date.now(), data, status };
+  if (ok > 0) apcCache = { at: Date.now(), data, status };
   return { items: data, status };
 }
