@@ -28,14 +28,13 @@ function Row({ item }: { item: BidOpportunity }) {
         ))}
       </div>
       <p className="mt-2 font-medium leading-snug">
-        {item.url ? (
-          <a href={item.url} target="_blank" rel="noreferrer" className="underline decoration-line underline-offset-4 hover:decoration-forest">{item.title}</a>
-        ) : item.title}
+<Link href={`/bid/detail?source=${encodeURIComponent(item.source)}&id=${encodeURIComponent(item.ref)}`} className="underline decoration-line underline-offset-4 hover:decoration-forest">{item.title}</Link>
       </p>
       <p className="mt-1 text-xs text-muted">
         {item.buyer ? `${item.buyer} · ` : ""}{item.solicitation}
         {item.matched.length ? ` · 命中：${item.matched.join(", ")}` : ""}
         {item.veto.length ? ` · 否决：${item.veto.join("、")}` : ""}
+        {item.url ? <> · <a href={item.url} target="_blank" rel="noreferrer" className="underline underline-offset-2">原公告 ↗</a></> : null}
       </p>
     </li>
   );

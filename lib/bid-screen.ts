@@ -22,6 +22,7 @@ export type BidOpportunity = {
   verdict: "follow" | "watch" | "skip";
   source: string;
   url: string;
+  ref: string;
 };
 
 const PROFILE: Record<string, string[]> = {
@@ -50,6 +51,7 @@ export function screen(input: {
   closing: string;
   source: string;
   url: string;
+  ref?: string;
 }): BidOpportunity | null {
   const closeDate = new Date(input.closing.slice(0, 10) + "T00:00:00");
   const today = new Date();
@@ -86,6 +88,7 @@ export function screen(input: {
     verdict: veto.length ? "skip" : titleHit && score >= 3 ? "follow" : "watch",
     source: input.source,
     url: input.url,
+    ref: input.ref || input.solicitation,
   };
 }
 
@@ -136,7 +139,7 @@ export async function fetchCanadaBuys(): Promise<BidOpportunity[]> {
       title: r["title-titre-eng"] || "",
       description: r["tenderDescription-descriptionAppelOffres-eng"] || "",
       solicitation: r["solicitationNumber-numeroSollicitation"] || "",
-      buyer: r["contractingEntityName-nomEntiteContractante-eng"] || "",
+      buyer: r["contractingEntityName-nomEntitContractante-eng"] || "",
       category: r["procurementCategory-categorieApprovisionnement"] || "",
       closing: r["tenderClosingDate-appelOffresDateCloture"] || "",
       source: "CanadaBuys",
@@ -196,6 +199,7 @@ export async function fetchAPC(): Promise<{ items: BidOpportunity[]; status: str
           closing: str(v.closeDateTime),
           source: "APC",
           url: ref ? `https://purchasing.alberta.ca/posting/${ref}` : "https://purchasing.alberta.ca/",
+          ref,
         });
         if (item && ref && !seen.has(ref)) seen.set(ref, item);
       }
