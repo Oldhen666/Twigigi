@@ -6,6 +6,7 @@ export const SRC_COOKIE = "twg_src";
 export const RESERVED_USERNAMES = new Set([
   "about",
   "admin",
+  "bid",
   "billing",
   "c",
   "following",
