@@ -76,12 +76,37 @@ export default async function BidDetailPage({
         </dl>
       </section>
 
-      {detail.description && (
+      {detail.scope && (
         <section className="mt-5 rounded-2xl border border-line bg-card p-4">
-          <h2 className="font-serif text-lg">公告描述（原文）</h2>
-          <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{detail.description}</p>
+          <h2 className="font-serif text-lg">Scope（工作范围，原文）</h2>
+          <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{detail.scope}</p>
         </section>
       )}
+
+      <section className="mt-5 rounded-2xl border border-line bg-card p-4">
+        <h2 className="font-serif text-lg">标书文件（{detail.documents.length}）</h2>
+        {detail.documents.length ? (
+          <ul className="mt-3 space-y-2 text-sm">
+            {detail.documents.map((d) => (
+              <li key={d.name} className="flex flex-wrap items-center gap-2">
+                {d.addendum && <span className="rounded-full bg-moss px-2 py-0.5 text-xs font-semibold text-white">补遗</span>}
+                <span className="font-medium">{d.name}</span>
+                <span className="text-xs text-muted">{d.sizeKb ? `${d.sizeKb} KB` : ""}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-2 text-sm text-muted">源站未公开文件清单，文件在提交系统内（{detail.source === "APC" ? "APC / Bonfire / Ariba" : "SAP Ariba"}）。</p>
+        )}
+        <p className="mt-3 text-xs text-muted">
+          下载需要供应商账号登录（APC 实测：未登录点下载会要求登录），且下载即自动加入 Interested Suppliers 名单并订阅补遗通知。下载后把 PDF 传到文件拆标抽强制要求。
+        </p>
+        {detail.url && (
+          <a href={detail.url} target="_blank" rel="noreferrer" className="mt-3 inline-block rounded-full border border-line px-4 py-1.5 text-sm font-semibold">
+            去源站下载文件 ↗
+          </a>
+        )}
+      </section>
 
       <section className="mt-5 rounded-2xl border border-line bg-card p-4 text-sm leading-relaxed">
         <h2 className="font-serif text-lg">下一步</h2>

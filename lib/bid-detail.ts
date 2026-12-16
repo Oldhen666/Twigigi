@@ -15,6 +15,8 @@ export type BidDetail = {
   description: string;
   url: string;
   extra: [string, string][];
+  documents: { name: string; type: string; sizeKb: number; addendum: boolean }[];
+  scope: string;
 };
 
 function parseCsv(text: string): Record<string, string>[] {
@@ -62,6 +64,8 @@ export async function canadaBuysDetail(solicitation: string): Promise<BidDetail 
     contractPeriod: [g("expectedContractStartDate-dateDebutContratPrevue"), g("expectedContractEndDate-dateFinContratPrevue")].filter(Boolean).join(" → "),
     description: g("tenderDescription-descriptionAppelOffres-eng"),
     url: g("noticeURL-URLavis-eng"),
+    documents: [],
+    scope: g("tenderDescription-descriptionAppelOffres-eng"),
     extra: [
       ["采购方式", g("procurementMethod-methodeApprovisionnement-eng")],
       ["评选标准", g("selectionCriteria-criteresSelection-eng")],
@@ -84,7 +88,7 @@ export async function apcDetail(ref: string): Promise<BidDetail | null> {
   const o = json.opportunity;
   if (!o) return null;
   const s = (k: string) => (typeof o[k] === "string" ? (o[k] as string) : "");
-  const docs = Array.isArray(o.documents) ? o.documents : [];
+  const docs = (Array.isArray(o.documents) ? o.documents : []) as Record<string, unknown>[];
   return {
     title: s("shortTitle") || s("title"),
     source: "APC",
@@ -97,6 +101,13 @@ export async function apcDetail(ref: string): Promise<BidDetail | null> {
     contractPeriod: [s("deliveryStartDate").slice(0, 10), s("deliveryEndDate").slice(0, 10)].filter(Boolean).join(" → "),
     description: s("projectDescription"),
     url: s("externalOriginLink") || `https://purchasing.alberta.ca/posting/${ref}`,
+    documents: docs.map((d) => ({
+      name: typeof d.filename === "string" ? d.filename : "",
+      type: typeof d.typeCode === "string" ? d.typeCode : "",
+      sizeKb: typeof d.size === "number" ? Math.round(d.size / 1024) : 0,
+      addendum: d.typeCode === "ADDENDUM",
+    })).filter((d) => d.name),
+    scope: [s("projectDescription"), s("additionalRequirements")].filter(Boolean).join("\n\n"),
     extra: [
       ["提问截止", s("questionSubmissionEndDate")],
       ["提交方式", s("submissionDetails") || s("otherSubmissionMethodValue")],
