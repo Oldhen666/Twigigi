@@ -10,7 +10,8 @@ export async function POST(request: Request) {
   for (const text of (texts ?? []).slice(0, 60)) {
     if (cache.has(text)) { out.push(cache.get(text)!); continue; }
     try {
-      const chunks = text.match(/[\s\S]{1,700}(?=\n|$)/g) ?? [text];
+      const chunks: string[] = [];
+      for (let i = 0; i < text.length; i += 700) chunks.push(text.slice(i, i + 700));
       let zh = "";
       for (const chunk of chunks.slice(0, 12)) {
         const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q=${encodeURIComponent(chunk)}`;
