@@ -2,8 +2,6 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { teardownPages } from "@/lib/bid-teardown";
 
-export const runtime = "nodejs";
-export const maxDuration = 120;
 
 export async function POST(request: Request) {
   const user = await getCurrentUser();
