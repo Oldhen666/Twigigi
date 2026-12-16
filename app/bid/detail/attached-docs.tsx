@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 
 type Item = { text: string; page: number; category: string };
-type Doc = { name: string; size: number; teardown: { totalPages: number; items: Item[] } | null };
+type Doc = { name: string; size: number; teardown: { pages: number; items: Item[] } | null };
 
 export default function AttachedDocs({ source, id }: { source: string; id: string }) {
   const [docs, setDocs] = useState<Doc[]>([]);
@@ -24,7 +24,7 @@ export default function AttachedDocs({ source, id }: { source: string; id: strin
       const d = await r.json().catch(() => ({}));
       if (!r.ok) setMsg(`上传失败：${f.name}`);
       else if (d.teardown?.error) setMsg(`拆标失败：${d.teardown.error}`);
-      else if (d.teardown) setMsg(`拆标完成：${d.teardown.totalPages} 页，强制要求 ${d.teardown.items?.length ?? 0} 条`);
+      else if (d.teardown) setMsg(`拆标完成：${d.teardown.pages} 页，强制要求 ${d.teardown.items?.length ?? 0} 条`);
     }
     setBusy(false); load();
   }
@@ -42,7 +42,7 @@ export default function AttachedDocs({ source, id }: { source: string; id: strin
              href={`/api/bid/documents?source=${encodeURIComponent(source)}&id=${encodeURIComponent(id)}&file=${encodeURIComponent(d.name)}`}>
             {d.name}
           </a>
-          <span className="ml-2 text-xs text-muted">{Math.round(d.size / 1024)} KB{d.teardown ? ` · ${d.teardown.totalPages} 页 · 强制要求 ${d.teardown.items.length} 条` : ""}</span>
+          <span className="ml-2 text-xs text-muted">{Math.round(d.size / 1024)} KB{d.teardown ? ` · ${d.teardown.pages} 页 · 强制要求 ${d.teardown.items.length} 条` : ""}</span>
           {d.teardown && cats(d.teardown.items).map(([cat, items]) => (
             <div key={cat} className="mt-2">
               <p className="text-sm font-semibold">{cat}（{items.length}）</p>

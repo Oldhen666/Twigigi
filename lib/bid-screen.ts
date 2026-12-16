@@ -202,7 +202,7 @@ export async function fetchAPC(): Promise<{ items: BidOpportunity[]; status: str
         headers: { "content-type": "application/json", "user-agent": "TwigigiBid/0.2 (tender screening test)" },
         body: JSON.stringify({
           query,
-          limit: 50,
+          limit: 20,
           offset: 0,
           filter: { statuses: ["OPEN"] },
           sortOptions: [{ field: "PostDateTime", direction: "desc" }],
