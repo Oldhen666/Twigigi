@@ -904,13 +904,18 @@ function migrateListingCycles(database: DatabaseSync, now: string) {
   database.prepare("INSERT INTO schema_flags (name) VALUES ('listing_30_day')").run();
 }
 
-function promoteAdmins(database: DatabaseSync) {
+function adminEmails() {
   const emails = (process.env.ADMIN_EMAILS ?? "")
     .split(",")
     .map((item) => item.trim().toLowerCase())
     .filter(Boolean);
   if (!emails.includes("ava@twigigi.demo")) emails.push("ava@twigigi.demo");
   if (!emails.includes("chenk@dybridge.com")) emails.push("chenk@dybridge.com");
+  return emails;
+}
+
+function promoteAdmins(database: DatabaseSync) {
+  const emails = adminEmails();
   const update = database.prepare(`UPDATE users SET role = 'admin' WHERE email = ?`);
   for (const email of emails) update.run(email);
 }
@@ -1514,9 +1519,10 @@ export function createUser(input: {
   publicId: string;
   displayName: string;
 }) {
+  const role = adminEmails().includes(input.email.toLowerCase()) ? "admin" : "user";
   db.prepare(
-    "INSERT INTO users (id, email, password_hash, username, public_id, display_name, role, created_at) VALUES (?, ?, ?, ?, ?, ?, 'user', ?)",
-  ).run(input.id, input.email.toLowerCase(), input.passwordHash, input.username, input.publicId, input.displayName, new Date().toISOString());
+    "INSERT INTO users (id, email, password_hash, username, public_id, display_name, role, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+  ).run(input.id, input.email.toLowerCase(), input.passwordHash, input.username, input.publicId, input.displayName, role, new Date().toISOString());
 }
 
 export function updateUsername(id: string, username: string) {
