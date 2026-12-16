@@ -66,7 +66,7 @@ export async function POST(request: Request) {
   const buf = Buffer.from(await file.arrayBuffer());
   await fs.writeFile(path.join(dir, name), buf);
   let teardown = null;
-  if (name.toLowerCase().endsWith(".pdf")) {
+  if (buf.subarray(0, 4).toString() === "%PDF") {
     try {
       const { PDFParse } = await import("pdf-parse");
       const parser = new PDFParse({ data: new Uint8Array(buf) });
