@@ -3,6 +3,7 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { apcDetail, canadaBuysDetail } from "@/lib/bid-detail";
 import { screen } from "@/lib/bid-screen";
+import AttachedDocs from "./attached-docs";
 
 export const metadata: Metadata = {
   title: "Bid detail (private test)",
@@ -75,6 +76,8 @@ export default async function BidDetailPage({
           ))}
         </dl>
       </section>
+
+      <AttachedDocs source={source} id={id} />
 
       {detail.scope && (
         <section className="mt-5 rounded-2xl border border-line bg-card p-4">
