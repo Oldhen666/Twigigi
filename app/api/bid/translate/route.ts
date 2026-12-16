@@ -10,10 +10,14 @@ export async function POST(request: Request) {
   for (const text of (texts ?? []).slice(0, 60)) {
     if (cache.has(text)) { out.push(cache.get(text)!); continue; }
     try {
-      const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q=${encodeURIComponent(text.slice(0, 800))}`;
-      const res = await fetch(url, { cache: "no-store" });
-      const json = (await res.json()) as unknown[][];
-      const zh = (json[0] as [string][]).map((p) => p[0]).join("");
+      const chunks = text.match(/[\s\S]{1,700}(?=\n|$)/g) ?? [text];
+      let zh = "";
+      for (const chunk of chunks.slice(0, 12)) {
+        const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q=${encodeURIComponent(chunk)}`;
+        const res = await fetch(url, { cache: "no-store" });
+        const json = (await res.json()) as unknown[][];
+        zh += (json[0] as [string][]).map((p) => p[0]).join("");
+      }
       cache.set(text, zh || text);
       out.push(zh || text);
     } catch { out.push(text); }

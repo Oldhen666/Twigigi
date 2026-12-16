@@ -89,7 +89,15 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
     setSel(i); setDetail(null); setLoading(true);
     try {
       const r = await fetch(`/api/bid/detail?source=${encodeURIComponent(i.source)}&id=${encodeURIComponent(i.ref)}`);
-      if (r.ok) setDetail(await r.json());
+      if (r.ok) {
+        const d = await r.json();
+        setDetail(d);
+        if (lang === "zh" && d.detail?.scope && !zh[d.detail.scope]) {
+          const tr = await fetch("/api/bid/translate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ texts: [d.detail.scope] }) });
+          const td = await tr.json().catch(() => ({}));
+          if (td.texts?.[0]) setZh((prev) => ({ ...prev, [d.detail.scope]: td.texts[0] }));
+        }
+      }
     } finally { setLoading(false); }
   }
   const nav = (key: string, label: string, n: number, icon: string) => (
@@ -206,7 +214,7 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
             {detail?.detail.scope && (
               <section className="mt-5 rounded-md border border-slate-200 bg-white p-4">
                 <h3 className="flex items-center gap-2 text-base font-bold text-slate-900"><I d={ICON.doc} />{t.scope}</h3>
-                <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{detail.detail.scope}</p>
+                <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{lang === "zh" ? (zh[detail.detail.scope] ?? detail.detail.scope) : detail.detail.scope}</p>
               </section>
             )}
             {detail && (
