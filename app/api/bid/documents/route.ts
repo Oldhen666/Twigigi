@@ -76,7 +76,9 @@ export async function POST(request: Request) {
         teardown = teardownPages(pageTexts);
         await fs.writeFile(path.join(dir, `${name}.teardown.json`), JSON.stringify(teardown));
       }
-    } catch {}
+    } catch (e) {
+      teardown = { error: e instanceof Error ? e.message : String(e) } as never;
+    }
   }
   return NextResponse.json({ ok: true, name, size: file.size, teardown });
 }

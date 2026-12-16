@@ -21,7 +21,10 @@ export default function AttachedDocs({ source, id }: { source: string; id: strin
       const form = new FormData();
       form.set("source", source); form.set("id", id); form.set("file", f);
       const r = await fetch("/api/bid/documents", { method: "POST", body: form });
+      const d = await r.json().catch(() => ({}));
       if (!r.ok) setMsg(`上传失败：${f.name}`);
+      else if (d.teardown?.error) setMsg(`拆标失败：${d.teardown.error}`);
+      else if (d.teardown) setMsg(`拆标完成：${d.teardown.totalPages} 页，强制要求 ${d.teardown.items?.length ?? 0} 条`);
     }
     setBusy(false); load();
   }
