@@ -21,7 +21,7 @@ export default async function BidDetailPage({
   if (!detail) {
     return (
       <main className="mx-auto w-full max-w-4xl px-4 py-8 font-sans">
-        <Link href="/bid" className="text-sm text-muted underline underline-offset-4">← 机会收件箱</Link>
+        <Link href="/bid" className="text-sm text-slate-500 underline underline-offset-4">← 机会收件箱</Link>
         <p className="mt-6">拉不到这条公告的详情（源站暂时不可达或已下线）。</p>
       </main>
     );
@@ -48,29 +48,29 @@ export default async function BidDetailPage({
 
   return (
     <main className="mx-auto w-full max-w-4xl px-4 py-8 font-sans">
-      <Link href="/bid" className="text-sm text-muted underline underline-offset-4">← 机会收件箱</Link>
-      <p className="mt-4 text-xs font-semibold text-muted">{detail.source} · {detail.solicitation}</p>
+      <Link href="/bid" className="text-sm text-slate-500 underline underline-offset-4">← 机会收件箱</Link>
+      <p className="mt-4 text-xs font-semibold text-slate-500">{detail.source} · {detail.solicitation}</p>
       <h1 className="mt-1 text-2xl font-bold leading-snug">{detail.title}</h1>
 
       {verdict && (
-        <section className="mt-5 rounded-xl border border-line bg-card p-4 text-sm leading-relaxed">
+        <section className="mt-5 rounded-md border border-slate-200 bg-white p-4 text-sm leading-relaxed">
           <p className="font-semibold">
             筛标判断：{verdict.verdict === "follow" ? "跟进" : verdict.verdict === "watch" ? "观察" : "跳过"}
             （分 {verdict.score}，还剩 {verdict.daysLeft} 天）
           </p>
-          <p className="mt-1 text-muted">
+          <p className="mt-1 text-slate-500">
             命中：{verdict.matched.join(", ") || "无"}
             {verdict.veto.length ? ` · 否决：${verdict.veto.join("、")}` : " · 无否决项"}
           </p>
         </section>
       )}
 
-      <section className="mt-5 rounded-xl border border-line bg-card p-4">
+      <section className="mt-5 rounded-md border border-slate-200 bg-white p-4">
         <h2 className="text-lg">关键信息</h2>
         <dl className="mt-3 space-y-2 text-sm">
           {rows.map(([k, v]) => (
             <div key={k} className="flex gap-3">
-              <dt className="w-24 shrink-0 text-muted">{k}</dt>
+              <dt className="w-24 shrink-0 text-slate-500">{k}</dt>
               <dd className="break-words">{v}</dd>
             </div>
           ))}
@@ -80,38 +80,38 @@ export default async function BidDetailPage({
       <AttachedDocs source={source} id={id} />
 
       {detail.scope && (
-        <section className="mt-5 rounded-xl border border-line bg-card p-4">
+        <section className="mt-5 rounded-md border border-slate-200 bg-white p-4">
           <h2 className="text-lg">Scope（工作范围，原文）</h2>
           <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{detail.scope}</p>
         </section>
       )}
 
-      <section className="mt-5 rounded-xl border border-line bg-card p-4">
+      <section className="mt-5 rounded-md border border-slate-200 bg-white p-4">
         <h2 className="text-lg">标书文件（{detail.documents.length}）</h2>
         {detail.documents.length ? (
           <ul className="mt-3 space-y-2 text-sm">
             {detail.documents.map((d) => (
               <li key={d.name} className="flex flex-wrap items-center gap-2">
-                {d.addendum && <span className="rounded-full bg-moss px-2 py-0.5 text-xs font-semibold text-white">补遗</span>}
+                {d.addendum && <span className="rounded bg-amber-600 px-2 py-0.5 text-xs font-semibold text-white">补遗</span>}
                 <span className="font-medium">{d.name}</span>
-                <span className="text-xs text-muted">{d.sizeKb ? `${d.sizeKb} KB` : ""}</span>
+                <span className="text-xs text-slate-500">{d.sizeKb ? `${d.sizeKb} KB` : ""}</span>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="mt-2 text-sm text-muted">源站未公开文件清单，文件在提交系统内（{detail.source === "APC" ? "APC / Bonfire / Ariba" : "SAP Ariba"}）。</p>
+          <p className="mt-2 text-sm text-slate-500">源站未公开文件清单，文件在提交系统内（{detail.source === "APC" ? "APC / Bonfire / Ariba" : "SAP Ariba"}）。</p>
         )}
-        <p className="mt-3 text-xs text-muted">
+        <p className="mt-3 text-xs text-slate-500">
           下载需要供应商账号登录（APC 实测：未登录点下载会要求登录），且下载即自动加入 Interested Suppliers 名单并订阅补遗通知。下载后把 PDF 传到文件拆标抽强制要求。
         </p>
         {detail.url && (
-          <a href={detail.url} target="_blank" rel="noreferrer" className="mt-3 inline-block rounded-full border border-line px-4 py-1.5 text-sm font-semibold">
+          <a href={detail.url} target="_blank" rel="noreferrer" className="mt-3 inline-block rounded border border-slate-200 px-4 py-1.5 text-sm font-semibold">
             去源站下载文件 ↗
           </a>
         )}
       </section>
 
-      <section className="mt-5 rounded-xl border border-line bg-card p-4 text-sm leading-relaxed">
+      <section className="mt-5 rounded-md border border-slate-200 bg-white p-4 text-sm leading-relaxed">
         <h2 className="text-lg">下一步</h2>
         <ol className="mt-2 list-decimal space-y-1 pl-5">
           <li>打开原公告，确认资格与文件清单</li>
@@ -120,12 +120,12 @@ export default async function BidDetailPage({
           <li>提问截止前把疑问书面提交</li>
         </ol>
         {detail.url && (
-          <a href={detail.url} target="_blank" rel="noreferrer" className="mt-3 inline-block rounded-full bg-forest px-4 py-1.5 font-semibold text-white">
+          <a href={detail.url} target="_blank" rel="noreferrer" className="mt-3 inline-block rounded bg-blue-700 px-4 py-1.5 font-semibold text-white">
             打开原公告 ↗
           </a>
         )}
       </section>
-      <p className="mt-6 text-xs text-muted">本页全部字段来自源站公开记录，未做生成式改写；投标要求以招标文件原文为准。</p>
+      <p className="mt-6 text-xs text-slate-500">本页全部字段来自源站公开记录，未做生成式改写；投标要求以招标文件原文为准。</p>
     </main>
   );
 }

@@ -9,6 +9,24 @@ const T = {
   en: { inbox: "Bid Inbox", all: "All tenders", follow: "Follow", watch: "Watch", skip: "Skip", teardown: "Teardown", search: "Search title / buyer / number", type: "Type", source: "Source", sort: "Sort", closing: "Closing date", newest: "Newest", score: "Match score", days: "days left", posted: "Posted", buyer: "Buyer", orig: "Original", empty: "No tenders match.", pick: "Select a tender from the list", key: "Key facts", scope: "Scope (verbatim)", docs: "Tender documents", verdict: "Screening", matched: "Matched", veto: "Veto", none: "none", loading: "Loading…", last30: "Last 30 days" },
 } as const;
 type Lang = keyof typeof T;
+
+const I = ({ d }: { d: string }) => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0"><path d={d} /></svg>
+);
+const ICON = {
+  inbox: "M22 12h-6l-2 3h-4l-2-3H2 M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.7 4H7.3a2 2 0 0 0-1.8 1.1z",
+  follow: "M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21 7 14.2 2 9.3l6.9-1z",
+  watch: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z M12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0",
+  skip: "M18.4 5.6a9 9 0 1 0 0 12.8M5.6 5.6l12.8 12.8",
+  doc: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M9 13h6 M9 17h6",
+  globe: "M12 2a10 10 0 1 0 0 20a10 10 0 0 0 0-20z M2 12h20 M12 2a15 15 0 0 1 0 20a15 15 0 0 1 0-20z",
+  calendar: "M5 4h14a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M4 9h16 M8 2v4 M16 2v4",
+  building: "M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16 M2 21h20 M9 7h2 M13 7h2 M9 11h2 M13 11h2 M9 15h2 M13 15h2",
+  search: "M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14z M21 21l-4.3-4.3",
+  target: "M12 2a10 10 0 1 0 0 20a10 10 0 0 0 0-20z M12 7a5 5 0 1 0 0 10a5 5 0 0 0 0-10z M12 12h.01",
+  layers: "M12 2 2 7l10 5 10-5z M2 12l10 5 10-5 M2 17l10 5 10-5",
+};
+
 type Detail = {
   detail: { title: string; solicitation: string; buyer: string; closing: string; published: string; category: string; region: string; contractPeriod: string; source: string; url: string; scope: string; extra: [string, string][]; documents: { name: string; sizeKb: number; addendum: boolean }[] };
   verdict: { verdict: string; score: number; daysLeft: number; matched: string[]; veto: string[] } | null;
@@ -52,13 +70,13 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
       if (r.ok) setDetail(await r.json());
     } finally { setLoading(false); }
   }
-  const nav = (key: string, label: string, n: number) => (
+  const nav = (key: string, label: string, n: number, icon: string) => (
     <button key={key} onClick={() => setVerdict(key)}
-      className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm ${verdict === key ? "bg-line/60 font-semibold" : "text-muted hover:bg-line/30"}`}>
-      <span>{label}</span><span className="text-xs">{n}</span>
+      className={`flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm ${verdict === key ? "bg-blue-700 font-semibold text-white" : "text-slate-600 hover:bg-slate-100"}`}>
+      <I d={icon} /><span className="flex-1">{label}</span><span className="text-xs">{n}</span>
     </button>
   );
-  const selCls = "rounded-lg border border-line bg-card px-2 py-1.5 text-sm";
+  const selCls = "rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm";
   const vlabel: Record<string, string> = { follow: t.follow, watch: t.watch, skip: t.skip };
   const rows: [string, string][] = detail ? ([
     [t.buyer, detail.detail.buyer], [t.closing, detail.detail.closing], [t.posted, detail.detail.published],
@@ -69,24 +87,24 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
   ].filter(([, v]) => v) as [string, string][]) : [];
   return (
     <div className="flex h-screen w-full font-sans">
-      <aside className="hidden w-52 shrink-0 flex-col border-r border-line bg-card p-3 md:flex">
-        <p className="px-2 text-base font-bold">Twigigi Bid</p>
-        <p className="px-2 pb-3 text-xs text-muted">{t.last30} · APC + CanadaBuys</p>
-        {nav("all", t.all, counts.all)}{nav("follow", t.follow, counts.follow)}
-        {nav("watch", t.watch, counts.watch)}{nav("skip", t.skip, counts.skip)}
+      <aside className="hidden w-56 shrink-0 flex-col border-r border-slate-200 bg-slate-50 p-3 md:flex">
+        <p className="flex items-center gap-2 px-2 text-base font-bold text-slate-900"><span className="rounded bg-blue-700 p-1 text-white"><I d={ICON.target} /></span>Twigigi Bid</p>
+        <p className="px-2 pb-3 text-xs text-slate-500">{t.last30} · APC + CanadaBuys</p>
+        {nav("all", t.all, counts.all, ICON.inbox)}{nav("follow", t.follow, counts.follow, ICON.follow)}
+        {nav("watch", t.watch, counts.watch, ICON.watch)}{nav("skip", t.skip, counts.skip, ICON.skip)}
         <div className="mt-auto space-y-1">
-          <Link href="/bid/teardown" className="block rounded-lg px-3 py-2 text-sm text-muted hover:bg-line/30">{t.teardown}</Link>
-          <button className="w-full rounded-lg px-3 py-2 text-left text-sm text-muted hover:bg-line/30"
+          <Link href="/bid/teardown" className="flex items-center gap-2.5 rounded-md px-3 py-2 text-sm text-slate-600 hover:bg-slate-100"><I d={ICON.doc} />{t.teardown}</Link>
+          <button className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm text-slate-600 hover:bg-slate-100"
             onClick={() => { const n = lang === "zh" ? "en" : "zh"; setLang(n); localStorage.setItem("bid-lang", n); }}>
-            {lang === "zh" ? "English" : "中文"}
+            <I d={ICON.globe} />{lang === "zh" ? "English" : "中文"}
           </button>
         </div>
       </aside>
-      <section className="flex w-full max-w-md shrink-0 flex-col border-r border-line lg:w-[26rem]">
-        <div className="border-b border-line p-3">
-          <h1 className="text-lg font-bold">{t.inbox} <span className="text-sm font-normal text-muted">{filtered.length}</span></h1>
+      <section className="flex w-full max-w-md shrink-0 flex-col border-r border-slate-200 lg:w-[26rem]">
+        <div className="border-b border-slate-200 p-3">
+          <h1 className="text-lg font-bold">{t.inbox} <span className="text-sm font-normal text-slate-500">{filtered.length}</span></h1>
           <input value={q} onChange={(e) => { setQ(e.target.value); setShown(50); }} placeholder={t.search}
-            className="mt-2 w-full rounded-lg border border-line bg-card px-3 py-2 text-sm" />
+            className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" />
           <div className="mt-2 flex flex-wrap gap-1.5">
             <select aria-label={t.type} value={type} onChange={(e) => setType(e.target.value)} className={selCls}>
               <option value="all">{t.type}: {t.all}</option>{types.map((x) => <option key={x}>{x}</option>)}
@@ -100,74 +118,74 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
               <option value="score">{t.sort}: {t.score}</option>
             </select>
           </div>
-          <p className="mt-2 text-xs text-muted">{status}</p>
+          <p className="mt-2 text-xs text-slate-500">{status}</p>
         </div>
-        <ul className="flex-1 divide-y divide-line overflow-y-auto">
+        <ul className="flex-1 divide-y divide-slate-200 overflow-y-auto">
           {filtered.slice(0, shown).map((i) => (
             <li key={i.source + i.ref + i.title}>
-              <button onClick={() => pick(i)} className={`w-full px-4 py-3 text-left ${sel?.ref === i.ref && sel?.source === i.source ? "bg-line/40" : "hover:bg-line/20"}`}>
+              <button onClick={() => pick(i)} className={`w-full px-4 py-3 text-left ${sel?.ref === i.ref && sel?.source === i.source ? "bg-blue-50" : "hover:bg-slate-50"}`}>
                 <span className="flex items-center gap-2 text-xs">
-                  <span className="rounded bg-forest px-1.5 py-0.5 font-bold text-white">{i.type}</span>
+                  <span className="rounded bg-blue-700 px-1.5 py-0.5 font-bold text-white">{i.type}</span>
                   <span className="font-semibold">{i.source}</span>
-                  <span className="ml-auto text-muted">{i.closing}</span>
+                  <span className="ml-auto text-slate-500">{i.closing}</span>
                 </span>
                 <span className="mt-1 block text-sm font-semibold leading-snug">{i.title}</span>
-                <span className="mt-0.5 block truncate text-xs text-muted">
+                <span className="mt-0.5 block truncate text-xs text-slate-500">
                   {vlabel[i.verdict]} · {i.daysLeft} {t.days}{i.buyer ? ` · ${i.buyer}` : ""}
                 </span>
               </button>
             </li>
           ))}
-          {filtered.length === 0 && <li className="px-4 py-6 text-sm text-muted">{t.empty}</li>}
+          {filtered.length === 0 && <li className="px-4 py-6 text-sm text-slate-500">{t.empty}</li>}
           {filtered.length > shown && (
-            <li><button onClick={() => setShown(shown + 50)} className="w-full py-3 text-sm text-muted">
+            <li><button onClick={() => setShown(shown + 50)} className="w-full py-3 text-sm text-slate-500">
               {lang === "zh" ? `显示更多（${filtered.length - shown}）` : `Show more (${filtered.length - shown})`}
             </button></li>
           )}
         </ul>
       </section>
       <main className="hidden min-w-0 flex-1 overflow-y-auto p-6 lg:block">
-        {!sel && <p className="text-sm text-muted">{t.pick}</p>}
+        {!sel && <p className="text-sm text-slate-500">{t.pick}</p>}
         {sel && (
           <>
-            <p className="text-xs font-semibold text-muted">{sel.type} · {sel.source} · {sel.solicitation}</p>
+            <p className="text-xs font-semibold text-slate-500">{sel.type} · {sel.source} · {sel.solicitation}</p>
             <h2 className="mt-1 text-2xl font-bold leading-snug">{sel.title}</h2>
-            {loading && <p className="mt-4 text-sm text-muted">{t.loading}</p>}
+            {loading && <p className="mt-4 text-sm text-slate-500">{t.loading}</p>}
             {detail?.verdict && (
-              <section className="mt-5 rounded-xl border border-line bg-card p-4 text-sm">
+              <section className="mt-5 rounded-md border border-slate-200 bg-white p-4 text-sm">
                 <p className="font-semibold">{t.verdict}：{vlabel[detail.verdict.verdict]}（{detail.verdict.score} · {detail.verdict.daysLeft} {t.days}）</p>
-                <p className="mt-1 text-muted">{t.matched}：{detail.verdict.matched.join(", ") || t.none}
+                <p className="mt-1 text-slate-500">{t.matched}：{detail.verdict.matched.join(", ") || t.none}
                   {detail.verdict.veto.length ? ` · ${t.veto}：${detail.verdict.veto.join("、")}` : ""}</p>
               </section>
             )}
             {detail && (
-              <section className="mt-5 rounded-xl border border-line bg-card p-4">
-                <h3 className="text-base font-bold">{t.key}</h3>
+              <section className="mt-5 rounded-md border border-slate-200 bg-white p-4">
+                <h3 className="flex items-center gap-2 text-base font-bold text-slate-900"><I d={ICON.layers} />{t.key}</h3>
                 <dl className="mt-3 space-y-2 text-sm">
                   {rows.map(([k, v]) => (
-                    <div key={k} className="flex gap-3"><dt className="w-28 shrink-0 text-muted">{k}</dt><dd className="break-words">{v}</dd></div>
+                    <div key={k} className="flex gap-3"><dt className="w-28 shrink-0 text-slate-500">{k}</dt><dd className="break-words">{v}</dd></div>
                   ))}
                 </dl>
               </section>
             )}
             <AttachedDocs source={sel.source} id={sel.ref} />
             {detail?.detail.scope && (
-              <section className="mt-5 rounded-xl border border-line bg-card p-4">
-                <h3 className="text-base font-bold">{t.scope}</h3>
+              <section className="mt-5 rounded-md border border-slate-200 bg-white p-4">
+                <h3 className="flex items-center gap-2 text-base font-bold text-slate-900"><I d={ICON.doc} />{t.scope}</h3>
                 <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{detail.detail.scope}</p>
               </section>
             )}
             {detail && (
-              <section className="mt-5 rounded-xl border border-line bg-card p-4">
-                <h3 className="text-base font-bold">{t.docs}（{detail.detail.documents.length}）</h3>
+              <section className="mt-5 rounded-md border border-slate-200 bg-white p-4">
+                <h3 className="flex items-center gap-2 text-base font-bold text-slate-900"><I d={ICON.inbox} />{t.docs}（{detail.detail.documents.length}）</h3>
                 <ul className="mt-2 space-y-1.5 text-sm">
                   {detail.detail.documents.map((d) => (
-                    <li key={d.name}>{d.addendum && <span className="mr-2 rounded-full bg-moss px-2 py-0.5 text-xs font-semibold text-white">{lang === "zh" ? "补遗" : "Addendum"}</span>}
-                      {d.name} <span className="text-xs text-muted">{d.sizeKb ? `${d.sizeKb} KB` : ""}</span></li>
+                    <li key={d.name}>{d.addendum && <span className="mr-2 rounded bg-amber-600 px-2 py-0.5 text-xs font-semibold text-white">{lang === "zh" ? "补遗" : "Addendum"}</span>}
+                      {d.name} <span className="text-xs text-slate-500">{d.sizeKb ? `${d.sizeKb} KB` : ""}</span></li>
                   ))}
                 </ul>
                 {detail.detail.url && <a href={detail.detail.url} target="_blank" rel="noreferrer"
-                  className="mt-3 inline-block rounded-lg bg-forest px-4 py-1.5 text-sm font-semibold text-white">{t.orig} ↗</a>}
+                  className="mt-3 inline-block rounded-lg bg-blue-700 px-4 py-1.5 text-sm font-semibold text-white">{t.orig} ↗</a>}
               </section>
             )}
           </>
