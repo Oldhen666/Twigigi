@@ -20,7 +20,7 @@ export default async function BidDetailPage({
   const detail = source === "APC" ? await apcDetail(id) : await canadaBuysDetail(id);
   if (!detail) {
     return (
-      <main className="mx-auto w-full max-w-3xl px-4 py-10">
+      <main className="mx-auto w-full max-w-4xl px-4 py-8 font-sans">
         <Link href="/bid" className="text-sm text-muted underline underline-offset-4">← 机会收件箱</Link>
         <p className="mt-6">拉不到这条公告的详情（源站暂时不可达或已下线）。</p>
       </main>
@@ -47,13 +47,13 @@ export default async function BidDetailPage({
   ].filter(([, v]) => v) as [string, string][];
 
   return (
-    <main className="mx-auto w-full max-w-3xl px-4 py-10">
+    <main className="mx-auto w-full max-w-4xl px-4 py-8 font-sans">
       <Link href="/bid" className="text-sm text-muted underline underline-offset-4">← 机会收件箱</Link>
       <p className="mt-4 text-xs font-semibold text-muted">{detail.source} · {detail.solicitation}</p>
-      <h1 className="mt-1 font-serif text-2xl leading-snug">{detail.title}</h1>
+      <h1 className="mt-1 text-2xl font-bold leading-snug">{detail.title}</h1>
 
       {verdict && (
-        <section className="mt-5 rounded-2xl border border-line bg-card p-4 text-sm leading-relaxed">
+        <section className="mt-5 rounded-xl border border-line bg-card p-4 text-sm leading-relaxed">
           <p className="font-semibold">
             筛标判断：{verdict.verdict === "follow" ? "跟进" : verdict.verdict === "watch" ? "观察" : "跳过"}
             （分 {verdict.score}，还剩 {verdict.daysLeft} 天）
@@ -65,8 +65,8 @@ export default async function BidDetailPage({
         </section>
       )}
 
-      <section className="mt-5 rounded-2xl border border-line bg-card p-4">
-        <h2 className="font-serif text-lg">关键信息</h2>
+      <section className="mt-5 rounded-xl border border-line bg-card p-4">
+        <h2 className="text-lg">关键信息</h2>
         <dl className="mt-3 space-y-2 text-sm">
           {rows.map(([k, v]) => (
             <div key={k} className="flex gap-3">
@@ -80,14 +80,14 @@ export default async function BidDetailPage({
       <AttachedDocs source={source} id={id} />
 
       {detail.scope && (
-        <section className="mt-5 rounded-2xl border border-line bg-card p-4">
-          <h2 className="font-serif text-lg">Scope（工作范围，原文）</h2>
+        <section className="mt-5 rounded-xl border border-line bg-card p-4">
+          <h2 className="text-lg">Scope（工作范围，原文）</h2>
           <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{detail.scope}</p>
         </section>
       )}
 
-      <section className="mt-5 rounded-2xl border border-line bg-card p-4">
-        <h2 className="font-serif text-lg">标书文件（{detail.documents.length}）</h2>
+      <section className="mt-5 rounded-xl border border-line bg-card p-4">
+        <h2 className="text-lg">标书文件（{detail.documents.length}）</h2>
         {detail.documents.length ? (
           <ul className="mt-3 space-y-2 text-sm">
             {detail.documents.map((d) => (
@@ -111,8 +111,8 @@ export default async function BidDetailPage({
         )}
       </section>
 
-      <section className="mt-5 rounded-2xl border border-line bg-card p-4 text-sm leading-relaxed">
-        <h2 className="font-serif text-lg">下一步</h2>
+      <section className="mt-5 rounded-xl border border-line bg-card p-4 text-sm leading-relaxed">
+        <h2 className="text-lg">下一步</h2>
         <ol className="mt-2 list-decimal space-y-1 pl-5">
           <li>打开原公告，确认资格与文件清单</li>
           <li>用供应商账号下载招标文件（{detail.source === "APC" ? "APC / Bonfire / Ariba" : "SAP Ariba"}）</li>

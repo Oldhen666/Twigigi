@@ -34,8 +34,8 @@ export default function AttachedDocs({ source, id }: { source: string; id: strin
     return [...m.entries()];
   };
   return (
-    <section className="mt-5 rounded-2xl border border-line bg-card p-4">
-      <h2 className="font-serif text-lg">已 attach 的标书文件（{docs.length}）</h2>
+    <section className="mt-5 rounded-xl border border-line bg-card p-4">
+      <h2 className="text-lg">已 attach 的标书文件（{docs.length}）</h2>
       {docs.map((d) => (
         <div key={d.name} className="mt-3">
           <a className="font-semibold underline" target="_blank" rel="noreferrer"
