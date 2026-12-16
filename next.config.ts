@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
     return [{ source: "/dashboard/balance", destination: "/dashboard", permanent: false }];
   },
   cacheComponents: true,
+  serverExternalPackages: ["pdf-parse"],
   partialPrefetching: true,
   experimental: {
     serverActions: {
