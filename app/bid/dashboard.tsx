@@ -89,7 +89,7 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
       }).catch(() => {});
   }, [lang, filtered, shown]);
   async function pick(i: BidOpportunity) {
-    setSel(i); setDetail(null); setLoading(true);
+    setSel(i); setDetail(null); setLoading(true); if (typeof window !== 'undefined' && window.innerWidth < 1024) history.pushState({ bidDetail: true }, '');
     try {
       const r = await fetch(`/api/bid/detail?source=${encodeURIComponent(i.source)}&id=${encodeURIComponent(i.ref)}&lang=${lang}`);
       if (r.ok) {
@@ -108,6 +108,7 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
       }
     } finally { setLoading(false); }
   }
+  useEffect(() => { const onPop = () => setSel(null); window.addEventListener('popstate', onPop); return () => window.removeEventListener('popstate', onPop); }, []);
   useEffect(() => { if (sel) pick(sel); /* eslint-disable-next-line */ }, [lang]);
   const nav = (key: string, label: string, n: number, icon: string) => (
     <button key={key} onClick={() => setVerdict(key)}
@@ -191,6 +192,7 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
         {!sel && <p className="text-sm text-slate-500">{t.pick}</p>}
         {sel && (
           <>
+            <button onClick={() => { setSel(null); }} className="mb-3 rounded-md border border-slate-300 px-3 py-1.5 text-sm font-semibold lg:hidden">← {lang === "zh" ? "返回列表" : "Back"}</button>
             <p className="text-xs font-semibold text-slate-500">{lang === "zh" ? (TYPE_ZH[sel.type] ?? sel.type) : sel.type} · {sel.source} · {sel.solicitation}</p>
             <h2 className="mt-1 text-2xl font-bold leading-snug">{lang === "zh" ? (zh[sel.title] ?? "翻译中…") : sel.title}</h2>
             <div className="mt-3 flex gap-2">
