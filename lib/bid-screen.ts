@@ -188,71 +188,46 @@ function str(v: unknown): string {
 
 export async function fetchAPC(force = false): Promise<{ items: BidOpportunity[]; status: string }> {
   if (!force && apcCache && Date.now() - apcCache.at < 3600_000) return { items: apcCache.data, status: apcCache.status };
+  // APC search API returns 500 unauthenticated after 2026-12-14 redesign;
+  // public detail endpoint still works. Scan recent posting numbers.
+  const year = new Date().getFullYear();
+  const latest = 8234 + Math.max(0, Math.floor((Date.now() - Date.UTC(2026, 11, 17)) / 86400000)) * 40;
   const seen = new Map<string, BidOpportunity>();
   let ok = 0;
-  let lastError = "";
-  for (const query of APC_QUERIES) {
-    try {
-      // APC 改版（2026.12.14）后 UI 是 Text-Phrases 列表模型，旧 {query,...}
-      // 格式返回 400。按可能性依次试新格式；全失败时把 400 响应体带回
-      // 状态行（admin-only 页面），验证错误通常会点名缺的字段。
-      const base = { statuses: [{ value: "Open", selected: true }],
-        postDateRange: "Past 30 days", closeDateRange: "- NONE -", deliveryRegion: "" };
-      const payloads: Record<string, unknown>[] = [
-        { filter: { ...base, textPhrases: [{ value: query, selected: true }] }, limit: 20, offset: 0 },
-        { filter: { ...base, textPhrases: [{ phrase: query, selected: true }] }, limit: 20, offset: 0 },
-        { filter: { ...base, textPhrases: [] }, limit: 20, offset: 0 },
-        { filter: { ...base, textPhrases: [query], categories: [], contractingOrganizations: [], unspscCommodityCodes: [], postingTypes: [], solicitationTypes: [], regionsOfDelivery: [] }, limit: 20, offset: 0 },
-        { filter: { ...base, textPhrases: [{ value: query, selected: true }], categories: [], contractingOrganizations: [], unspscCommodityCodes: [], postingTypes: [], solicitationTypes: [], regionsOfDelivery: [] }, limit: 20, offset: 0 },
-      ];
-
-
-
-
-
-
-
-
-
-      let res: Response | null = null;
-      let errBody = "";
-      for (const payload of payloads) {
-        res = await fetch("https://purchasing.alberta.ca/api/opportunity/search", {
-          method: "POST",
-          cache: "no-store",
-          headers: { "content-type": "application/json", "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36" },
-          body: JSON.stringify(payload),
-        });
-        if (res.ok) break;
-        if (!errBody) errBody = (await res.text().catch(() => "")).slice(0, 1200);
-      }
-      if (!res) continue;
-      if (!res.ok) { lastError = `HTTP ${res.status}${errBody ? ` ${errBody}` : ""}`; continue; }
-      const json = (await res.json()) as { values?: ApcRecord[]; items?: ApcRecord[]; results?: ApcRecord[]; data?: ApcRecord[] };
+  for (let start = latest; start > latest - 400; start -= 20) {
+    const batch = Array.from({ length: 20 }, (_, i) => start - i);
+    const results = await Promise.all(batch.map(async (n) => {
+      const ref = `AB-${year}-${String(n).padStart(5, "0")}`;
+      try {
+        const res = await fetch(`https://purchasing.alberta.ca/api/opportunity/public/${year}/${String(n).padStart(5, "0")}`, {
+          cache: "no-store", headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36" } });
+        if (!res.ok) return null;
+        const json = (await res.json()) as { opportunity?: ApcRecord };
+        return json.opportunity ? { ref, o: json.opportunity } : null;
+      } catch { return null; }
+    }));
+    for (const r of results) {
+      if (!r) continue;
       ok++;
-      for (const v of json.values ?? json.items ?? json.results ?? json.data ?? []) {
-        const ref = str(v.referenceNumber);
-        const item = screen({
-          title: str(v.shortTitle) || str(v.title),
-          description: str(v.projectDescription),
-          solicitation: str(v.solicitationNumber) || ref,
-          buyer: str(v.organizationName) || str(v.contractingOrganizationName),
-          category: str(v.categoryCode),
-          closing: str(v.closeDateTime),
-          source: "APC",
-        type: str(v.solicitationType) || str(v.opportunityType) || str(v.type),
-        posted: str(v.postDateTime) || str(v.postingDateTime),
-          url: ref ? `https://purchasing.alberta.ca/posting/${ref}` : "https://purchasing.alberta.ca/",
-          ref,
-        });
-        if (item && ref && !seen.has(ref)) seen.set(ref, item);
-      }
-    } catch (e) {
-      lastError = e instanceof Error ? e.message : "fetch failed";
+      const v = r.o;
+      const item = screen({
+        title: str(v.shortTitle) || str(v.title),
+        description: str(v.projectDescription),
+        solicitation: str(v.solicitationNumber) || r.ref,
+        buyer: str(v.title).split(" - ")[0] || str(v.organizationName),
+        category: str(v.categoryCode),
+        closing: str(v.closeDateTime),
+        source: "APC",
+        type: str(v.solicitationTypeCode) || str(v.opportunityTypeCode),
+        posted: str(v.postDateTime),
+        url: `https://purchasing.alberta.ca/posting/${r.ref}`,
+        ref: r.ref,
+      });
+      if (item && !seen.has(r.ref)) seen.set(r.ref, item);
     }
   }
   const data = sortOpportunities(lastMonth([...seen.values()]));
-  const status = ok > 0 ? `APC 已接入（${ok}/${APC_QUERIES.length} 个查询成功，含 AHS/市政/学校公告）` : `APC 暂时拉不到（${lastError || "未知错误"}），以下仅 CanadaBuys`;
+  const status = ok > 0 ? `APC 已接入（扫描最近编号，命中 ${ok} 条，含 AHS/市政/学校公告）` : "APC 暂时拉不到，以下仅 CanadaBuys";
   if (ok > 0) apcCache = { at: Date.now(), data, status };
   return { items: data, status };
 }
