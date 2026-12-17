@@ -196,12 +196,17 @@ export async function fetchAPC(force = false): Promise<{ items: BidOpportunity[]
       // APC 改版（2026.12.14）后 UI 是 Text-Phrases 列表模型，旧 {query,...}
       // 格式返回 400。按可能性依次试新格式；全失败时把 400 响应体带回
       // 状态行（admin-only 页面），验证错误通常会点名缺的字段。
+      const d = (days: number) => new Date(Date.now() + days * 86400000).toISOString();
+      const range = (a: number, b: number) => ({ from: d(a), to: d(b) });
+      const base = { statuses: [{ value: "OPEN", selected: true }], textPhrases: [query],
+        postDateRange: range(-30, 0), closeDateRange: range(0, 90), deliveryRegion: [] as unknown[] };
       const payloads: Record<string, unknown>[] = [
-        { filter: { statuses: [{ value: "OPEN", selected: true }], textPhrases: [query] }, limit: 20, offset: 0 },
-        { filter: { statuses: [{ value: "Open", selected: true }], searchText: query }, limit: 20, offset: 0 },
-        { filter: { statuses: [{ value: "OPEN", selected: true }] }, query, limit: 20, offset: 0 },
-        { filter: { statuses: [{ key: "OPEN", value: "Open", selected: true }], textPhrases: [{ value: query, selected: true }] }, limit: 20, offset: 0 },
+        { filter: base, limit: 20, offset: 0 },
+        { filter: { ...base, deliveryRegion: [{ value: "Edmonton", selected: true }] }, limit: 20, offset: 0 },
+        { filter: { ...base, postDateRange: { start: d(-30), end: d(0) }, closeDateRange: { start: d(0), end: d(90) } }, limit: 20, offset: 0 },
+        { filter: { ...base, deliveryRegion: ["Edmonton"] }, limit: 20, offset: 0 },
       ];
+
 
 
       let res: Response | null = null;
