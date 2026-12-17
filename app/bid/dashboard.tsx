@@ -122,7 +122,7 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
     [lang === "zh" ? "类别" : "Category", lang === "zh" ? (zh[detail.detail.category] ?? detail.detail.category) : detail.detail.category],
     [lang === "zh" ? "交付地区" : "Region", lang === "zh" ? (zh[detail.detail.region] ?? detail.detail.region) : detail.detail.region],
     [lang === "zh" ? "合同期" : "Contract period", detail.detail.contractPeriod],
-    ...detail.detail.extra.map(([k, v]): [string,string] => [k, lang === "zh" ? (zh[v] ?? v) : v]),
+    ...detail.detail.extra.map(([k, v]): [string,string] => [k, v.length > 120 ? `${v.split(/[,;]/).length} 项（见原公告）` : (lang === "zh" ? (zh[v] ?? v) : v)]),
   ].filter(([, v]) => v) as [string, string][]) : [];
   return (
     <div className="flex h-screen w-full font-sans">
@@ -202,6 +202,13 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
               ))}
             </div>
             {loading && <p className="mt-4 text-sm text-slate-500">{t.loading}</p>}
+            {detail && (
+              <section className="mt-5 rounded-md border border-blue-200 bg-blue-50 p-4 text-sm">
+                <p><b>{lang === "zh" ? "买家要什么：" : "Buyer wants: "}</b>{(lang === "zh" ? (zh[detail.detail.scope] ?? detail.detail.scope) : detail.detail.scope).split(/(?<=[。！？.!?])\s/)[0]?.slice(0, 200) || detail.detail.title}</p>
+                <p className="mt-2"><b>{lang === "zh" ? "你要提供什么：" : "You provide: "}</b>{lang === "zh" ? (sel.type === "RFI" ? "反馈意见（对规格/供货能力的意见），不是报价、现在不签合同" : sel.type === "RFP" ? "方案 + 价格，拼综合评分" : sel.type === "RFQ" ? "按规格报价，合规最低价中标" : "见下方分析报告与标书文件") : (sel.type === "RFI" ? "Feedback on specs/capability — not a quote, no contract now" : sel.type === "RFP" ? "Proposal + price" : sel.type === "RFQ" ? "Quote to spec; lowest compliant wins" : "See analysis below")}</p>
+                <p className="mt-2"><b>{lang === "zh" ? "截止：" : "Closes: "}</b>{detail.detail.closing} · {sel.daysLeft} {t.days} · <b>{lang === "zh" ? "适不适合你：" : "Fit: "}</b>{detail.verdict ? vlabel[detail.verdict.verdict] : ""}</p>
+              </section>
+            )}
             {detail?.verdict && (
               <section className="mt-5 rounded-md border border-slate-200 bg-white p-4 text-sm">
                 <p className="font-semibold">{t.verdict}：{vlabel[detail.verdict.verdict]}（{detail.verdict.score} · {detail.verdict.daysLeft} {t.days}）</p>
