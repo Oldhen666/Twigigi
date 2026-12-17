@@ -187,7 +187,7 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
           )}
         </ul>
       </section>
-      <main className="hidden min-w-0 flex-1 overflow-y-auto p-6 lg:block">
+      <main className={`${sel ? "fixed inset-0 z-40 block bg-white" : "hidden"} min-w-0 flex-1 overflow-y-auto p-4 lg:static lg:block lg:p-6`}>
         {!sel && <p className="text-sm text-slate-500">{t.pick}</p>}
         {sel && (
           <>
