@@ -197,13 +197,12 @@ export async function fetchAPC(force = false): Promise<{ items: BidOpportunity[]
       // 格式返回 400。按可能性依次试新格式；全失败时把 400 响应体带回
       // 状态行（admin-only 页面），验证错误通常会点名缺的字段。
       const payloads: Record<string, unknown>[] = [
-        { query, limit: 20, offset: 0 },
-        { query, limit: 20, offset: 0, filter: {} },
-        { query, limit: 20, offset: 0, filter: { statuses: [{ value: "OPEN", selected: true }] } },
-        { query, limit: 20, offset: 0, filter: { statuses: [{ id: "OPEN" }] } },
-        { textPhrases: [query], limit: 20, offset: 0 },
-        { query, limit: 20, offset: 0, filter: { statuses: [{ value: 1, selected: true }] } },
+        { filter: { statuses: [{ value: "OPEN", selected: true }], textPhrases: [query] }, limit: 20, offset: 0 },
+        { filter: { statuses: [{ value: "Open", selected: true }], searchText: query }, limit: 20, offset: 0 },
+        { filter: { statuses: [{ value: "OPEN", selected: true }] }, query, limit: 20, offset: 0 },
+        { filter: { statuses: [{ key: "OPEN", value: "Open", selected: true }], textPhrases: [{ value: query, selected: true }] }, limit: 20, offset: 0 },
       ];
+
 
       let res: Response | null = null;
       let errBody = "";
@@ -215,7 +214,7 @@ export async function fetchAPC(force = false): Promise<{ items: BidOpportunity[]
           body: JSON.stringify(payload),
         });
         if (res.ok) break;
-        if (!errBody) errBody = (await res.text().catch(() => "")).slice(0, 300);
+        if (!errBody) errBody = (await res.text().catch(() => "")).slice(0, 1200);
       }
       if (!res) continue;
       if (!res.ok) { lastError = `HTTP ${res.status}${errBody ? ` ${errBody}` : ""}`; continue; }
