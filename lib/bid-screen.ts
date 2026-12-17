@@ -197,16 +197,14 @@ export async function fetchAPC(force = false): Promise<{ items: BidOpportunity[]
       // 格式返回 400。按可能性依次试新格式；全失败时把 400 响应体带回
       // 状态行（admin-only 页面），验证错误通常会点名缺的字段。
       const payloads: Record<string, unknown>[] = [
-        { query, limit: 20, offset: 0, filter: { statuses: ["Open"] } },
-        { query, limit: 20, offset: 0, filter: { statuses: [1] } },
-        { textPhrases: [query], limit: 20, offset: 0, filter: { statuses: ["Open"] } },
-        { textPhrases: [query], limit: 20, offset: 0, filter: { statuses: ["OPEN"] } },
-        { query, limit: 20, offset: 0, filter: { statuses: ["OPEN"] }, sortOptions: [{ field: "PostDateTime", direction: "desc" }] },
-        { textPhrases: [query], pageSize: 20, page: 0, postingStatuses: ["OPEN"] },
-        { query, limit: 20, offset: 0, filter: { postingStatuses: ["OPEN"] } },
+        { query, limit: 20, offset: 0 },
+        { query, limit: 20, offset: 0, filter: {} },
+        { query, limit: 20, offset: 0, filter: { statuses: [{ value: "OPEN", selected: true }] } },
+        { query, limit: 20, offset: 0, filter: { statuses: [{ id: "OPEN" }] } },
         { textPhrases: [query], limit: 20, offset: 0 },
-        { query, limit: 20, offset: 0, filter: { statuses: ["OPEN"] } },
+        { query, limit: 20, offset: 0, filter: { statuses: [{ value: 1, selected: true }] } },
       ];
+
       let res: Response | null = null;
       let errBody = "";
       for (const payload of payloads) {
