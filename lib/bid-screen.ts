@@ -196,17 +196,18 @@ export async function fetchAPC(force = false): Promise<{ items: BidOpportunity[]
       // APC 改版（2026.12.14）后 UI 是 Text-Phrases 列表模型，旧 {query,...}
       // 格式返回 400。按可能性依次试新格式；全失败时把 400 响应体带回
       // 状态行（admin-only 页面），验证错误通常会点名缺的字段。
-      const mk = (post: unknown, close: unknown, region: unknown) => ({ filter: {
-        statuses: [{ value: "OPEN", selected: true }], textPhrases: [query],
-        postDateRange: post, closeDateRange: close, deliveryRegion: region }, limit: 20, offset: 0 });
+      const mk = (statuses: unknown, phrases: unknown) => ({ filter: {
+        statuses, textPhrases: phrases,
+        postDateRange: "Last30Days", closeDateRange: "Next90Days", deliveryRegion: "" }, limit: 20, offset: 0 });
       const payloads: Record<string, unknown>[] = [
-        mk("Last30Days", "Next90Days", ""),
-        mk("Last30Days", "Next90Days", "All"),
-        mk("Last30Days", "Next90Days", "Edmonton"),
-        mk("", "", ""),
-        mk("ALL", "ALL", "ALL"),
-        mk("Last30Days", "Next90Days", "Alberta"),
+        mk([{ value: "Open", selected: true }], [query]),
+        mk([], [query]),
+        mk([{ value: "OPEN", selected: true }], [{ value: query, selected: true }]),
+        mk([{ value: "Open", selected: true }], [{ value: query, selected: true }]),
+        mk([{ id: 1, value: "Open", selected: true }], [query]),
+        mk([{ value: "1", selected: true }], [query]),
       ];
+
 
 
 
