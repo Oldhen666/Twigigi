@@ -6,8 +6,8 @@ export async function translateZh(texts: string[]): Promise<string[]> {
     if (cache.has(t)) out[i] = cache.get(t)!;
     else need.push({ i, text: t });
   });
-  for (let s = 0; s < need.length; s += 20) {
-    const batch = need.slice(s, s + 20);
+  for (let s = 0; s < need.length; s += 8) {
+    const batch = need.slice(s, s + 8);
     try {
       const res = await fetch("https://edge.microsoft.com/translate/translatetext?from=en&to=zh-Hans", {
         method: "POST",
@@ -22,7 +22,15 @@ export async function translateZh(texts: string[]): Promise<string[]> {
         out[b.i] = zh;
       });
     } catch {
-      batch.forEach((b) => (out[b.i] = b.text));
+      await new Promise((r) => setTimeout(r, 1200));
+      try {
+        const res = await fetch("https://edge.microsoft.com/translate/translatetext?from=en&to=zh-Hans", {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify(batch.map((b) => b.text.slice(0, 4000))), cache: "no-store",
+        });
+        const json = (await res.json()) as { translations: { text: string }[] }[];
+        batch.forEach((b, j) => { const zh = json[j]?.translations?.[0]?.text ?? b.text; cache.set(b.text, zh); out[b.i] = zh; });
+      } catch { batch.forEach((b) => (out[b.i] = b.text)); }
     }
   }
   return out;

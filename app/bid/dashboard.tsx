@@ -50,7 +50,7 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
   const [loading, setLoading] = useState(false);
   const [marks, setMarks] = useState<Record<string, string>>({});
   const [zh, setZh] = useState<Record<string, string>>({});
-  useEffect(() => { try { setMarks(JSON.parse(localStorage.getItem("bid-marks") ?? "{}")); } catch {} }, []);
+  useEffect(() => { try { setMarks(JSON.parse(localStorage.getItem("bid-marks") ?? "{}")); setZh(JSON.parse(localStorage.getItem("bid-zh") ?? "{}")); } catch {} }, []);
   const keyOf = (i: BidOpportunity) => i.source + ":" + i.ref;
   const verdictOf = (i: BidOpportunity) => marks[keyOf(i)] ?? i.verdict;
   function mark(i: BidOpportunity, v: string) {
@@ -83,7 +83,8 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
     if (!need.length) return;
     fetch("/api/bid/translate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ texts: need }) })
       .then((r) => r.json()).then((d) => {
-        const next = { ...zh }; need.forEach((x, idx) => (next[x] = d.texts?.[idx] ?? x)); setZh(next);
+        const next = { ...zh }; need.forEach((x, idx) => { if (d.texts?.[idx] && d.texts[idx] !== x) next[x] = d.texts[idx]; }); setZh(next);
+        try { localStorage.setItem("bid-zh", JSON.stringify(next)); } catch {}
       }).catch(() => {});
   }, [lang, filtered, shown]);
   async function pick(i: BidOpportunity) {
