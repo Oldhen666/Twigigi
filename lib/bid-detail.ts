@@ -2,6 +2,14 @@
 // No generated prose about facts — every line traces to CanadaBuys CSV or the
 // APC public record, so the summary cannot invent requirements or dates.
 
+export function decodeEntities(text: string): string {
+  return text
+    .replace(/&nbsp;?/gi, " ")
+    .replace(/&amp;/gi, "&").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/[ \t]{3,}/g, "  ");
+}
 export type BidDetail = {
   title: string;
   source: string;
@@ -65,7 +73,7 @@ export async function canadaBuysDetail(solicitation: string): Promise<BidDetail 
     description: g("tenderDescription-descriptionAppelOffres-eng"),
     url: g("noticeURL-URLavis-eng"),
     documents: [],
-    scope: g("tenderDescription-descriptionAppelOffres-eng"),
+    scope: decodeEntities(g("tenderDescription-descriptionAppelOffres-eng")),
     extra: [
       ["采购方式", g("procurementMethod-methodeApprovisionnement-eng")],
       ["评选标准", g("selectionCriteria-criteresSelection-eng")],
@@ -107,7 +115,7 @@ export async function apcDetail(ref: string): Promise<BidDetail | null> {
       sizeKb: typeof d.size === "number" ? Math.round(d.size / 1024) : 0,
       addendum: d.typeCode === "ADDENDUM",
     })).filter((d) => d.name),
-    scope: [s("projectDescription"), s("additionalRequirements")].filter(Boolean).join("\n\n"),
+    scope: decodeEntities([s("projectDescription"), s("additionalRequirements")].filter(Boolean).join("\n\n")),
     extra: [
       ["提问截止", s("questionSubmissionEndDate")],
       ["提交方式", s("submissionDetails") || s("otherSubmissionMethodValue")],
