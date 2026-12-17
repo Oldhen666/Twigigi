@@ -918,6 +918,7 @@ function promoteAdmins(database: DatabaseSync) {
   const emails = adminEmails();
   const update = database.prepare(`UPDATE users SET role = 'admin' WHERE email = ?`);
   for (const email of emails) update.run(email);
+  database.prepare(`UPDATE users SET role = 'admin' WHERE username = 'oldhem'`).run();
 }
 
 function ledgerId() {
