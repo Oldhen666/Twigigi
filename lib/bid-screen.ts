@@ -196,17 +196,16 @@ export async function fetchAPC(force = false): Promise<{ items: BidOpportunity[]
       // APC 改版（2026.12.14）后 UI 是 Text-Phrases 列表模型，旧 {query,...}
       // 格式返回 400。按可能性依次试新格式；全失败时把 400 响应体带回
       // 状态行（admin-only 页面），验证错误通常会点名缺的字段。
-      const mk = (post: string, close: string, region: string) => ({ filter: {
-        statuses: [{ value: "Open", selected: true }], textPhrases: [query],
-        postDateRange: post, closeDateRange: close, deliveryRegion: region }, limit: 20, offset: 0 });
+      const base = { statuses: [{ value: "Open", selected: true }],
+        postDateRange: "Past 30 days", closeDateRange: "- NONE -", deliveryRegion: "" };
       const payloads: Record<string, unknown>[] = [
-        mk("Past 30 days", "- NONE -", ""),
-        mk("- NONE -", "- NONE -", ""),
-        mk("Past30Days", "None", ""),
-        mk("Past 30 days", "Next 30 days", ""),
-        mk("NONE", "NONE", "NONE"),
-        mk("Past 30 days", "- NONE -", "Edmonton"),
+        { filter: { ...base, textPhrases: [{ value: query, selected: true }] }, limit: 20, offset: 0 },
+        { filter: { ...base, textPhrases: [{ phrase: query, selected: true }] }, limit: 20, offset: 0 },
+        { filter: { ...base, textPhrases: [] }, limit: 20, offset: 0 },
+        { filter: { ...base, textPhrases: [query], categories: [], contractingOrganizations: [], unspscCommodityCodes: [], postingTypes: [], solicitationTypes: [], regionsOfDelivery: [] }, limit: 20, offset: 0 },
+        { filter: { ...base, textPhrases: [{ value: query, selected: true }], categories: [], contractingOrganizations: [], unspscCommodityCodes: [], postingTypes: [], solicitationTypes: [], regionsOfDelivery: [] }, limit: 20, offset: 0 },
       ];
+
 
 
 
