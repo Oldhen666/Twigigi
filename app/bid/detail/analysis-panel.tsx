@@ -12,8 +12,13 @@ export default function AnalysisPanel({ source, id, lang }: { source: string; id
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     setBusy(true); setA(null);
-    fetch(`/api/bid/analysis?source=${encodeURIComponent(source)}&id=${encodeURIComponent(id)}&lang=${lang}`)
-      .then((r) => r.json()).then((d) => setA(d.analysis ?? null)).catch(() => {}).finally(() => setBusy(false));
+    const load = () => fetch(`/api/bid/analysis?source=${encodeURIComponent(source)}&id=${encodeURIComponent(id)}&lang=${lang}`)
+      .then((r) => r.json()).then((d) => { setA(d.analysis ?? null); return d.analysis; }).catch(() => null);
+    load().then((a) => {
+      // auto-download may finish after first analysis; refresh once if no docs yet
+      if (a && !a.documents?.length) setTimeout(() => load().finally(() => setBusy(false)), 4000);
+      else setBusy(false);
+    });
   }, [source, id, lang]);
   const q = `source=${encodeURIComponent(source)}&id=${encodeURIComponent(id)}&lang=${lang}`;
   return (
