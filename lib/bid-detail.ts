@@ -24,6 +24,7 @@ export type BidDetail = {
   url: string;
   extra: [string, string][];
   documents: { name: string; type: string; sizeKb: number; addendum: boolean }[];
+  attachmentUrls: string[];
   scope: string;
 };
 
@@ -61,7 +62,7 @@ export async function canadaBuysDetail(solicitation: string): Promise<BidDetail 
   if (!r) return null;
   const g = (k: string) => (r[k] || "").trim();
   return {
-    title: g("title-titre-eng"),
+    title: decodeEntities(g("title-titre-eng")),
     source: "CanadaBuys",
     solicitation,
     buyer: g("contractingEntityName-nomEntitContractante-eng"),
@@ -70,9 +71,11 @@ export async function canadaBuysDetail(solicitation: string): Promise<BidDetail 
     category: [g("procurementCategory-categorieApprovisionnement"), g("noticeType-avisType-eng")].filter(Boolean).join(" · "),
     region: g("regionsOfOpportunity-regionAppelOffres-eng") || g("regionsOfDelivery-regionsLivraison-eng"),
     contractPeriod: [g("expectedContractStartDate-dateDebutContratPrevue"), g("expectedContractEndDate-dateFinContratPrevue")].filter(Boolean).join(" → "),
-    description: g("tenderDescription-descriptionAppelOffres-eng"),
+    description: decodeEntities(g("tenderDescription-descriptionAppelOffres-eng")),
     url: g("noticeURL-URLavis-eng"),
     documents: [],
+    attachmentUrls: (g("attachment-piecesJointes-eng") || "")
+      .split(/[,\s]+/).map((u) => u.trim()).filter((u) => /^https?:\/\//i.test(u)),
     scope: decodeEntities(g("tenderDescription-descriptionAppelOffres-eng")),
     extra: [
       ["采购方式", g("procurementMethod-methodeApprovisionnement-eng")],
@@ -115,6 +118,7 @@ export async function apcDetail(ref: string): Promise<BidDetail | null> {
       sizeKb: typeof d.size === "number" ? Math.round(d.size / 1024) : 0,
       addendum: d.typeCode === "ADDENDUM",
     })).filter((d) => d.name),
+    attachmentUrls: [],
     scope: decodeEntities([s("projectDescription"), s("additionalRequirements")].filter(Boolean).join("\n\n")),
     extra: [
       ["提问截止", s("questionSubmissionEndDate")],

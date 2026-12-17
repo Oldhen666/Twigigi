@@ -26,7 +26,7 @@ export async function GET(request: Request) {
       return new Response(new Uint8Array(buf), {
         headers: {
           "Content-Type": file.toLowerCase().endsWith(".pdf") ? "application/pdf" : "application/octet-stream",
-          "Content-Disposition": `inline; filename="${safe(file)}"`,
+          "Content-Disposition": `${url.searchParams.get("download") === "1" ? "attachment" : "inline"}; filename="${safe(file)}"`,
         },
       });
     } catch {

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import type { BidOpportunity } from "@/lib/bid-screen";
 import AttachedDocs from "./detail/attached-docs";
+import AnalysisPanel from "./detail/analysis-panel";
 
 const T = {
   zh: { inbox: "招标收件箱", all: "全部标", follow: "跟进", watch: "观察", skip: "跳过", teardown: "文件拆标", search: "搜索标题 / 买家 / 编号", type: "类型", source: "来源", sort: "排序", closing: "截止日期", newest: "最新发布", score: "匹配分", days: "天后截止", posted: "发布", buyer: "买家", orig: "原公告", empty: "没有符合筛选的标。", pick: "从中间列表选一个标查看详情", key: "关键信息", scope: "工作范围（中文译文）", docs: "标书文件", verdict: "筛标判断", matched: "命中", veto: "否决", none: "无", loading: "加载详情…", last30: "最近 30 天" },
@@ -33,7 +34,7 @@ const ICON = {
 };
 
 type Detail = {
-  detail: { title: string; solicitation: string; buyer: string; closing: string; published: string; category: string; region: string; contractPeriod: string; source: string; url: string; scope: string; extra: [string, string][]; documents: { name: string; sizeKb: number; addendum: boolean }[] };
+  detail: { title: string; solicitation: string; buyer: string; closing: string; published: string; category: string; region: string; contractPeriod: string; source: string; url: string; scope: string; extra: [string, string][]; documents: { name: string; sizeKb: number; addendum: boolean }[]; attachmentUrls?: string[] };
   verdict: { verdict: string; score: number; daysLeft: number; matched: string[]; veto: string[] } | null;
 };
 
@@ -218,7 +219,8 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
                 </dl>
               </section>
             )}
-            <AttachedDocs source={sel.source} id={sel.ref} lang={lang} />
+            <AttachedDocs key={sel.source + sel.ref} source={sel.source} id={sel.ref} lang={lang} />
+            <AnalysisPanel key={"a" + sel.source + sel.ref} source={sel.source} id={sel.ref} lang={lang} />
             {detail?.detail.scope && (
               <section className="mt-5 rounded-md border border-slate-200 bg-white p-4">
                 <h3 className="flex items-center gap-2 text-base font-bold text-slate-900"><I d={ICON.doc} />{t.scope}</h3>

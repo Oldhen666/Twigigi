@@ -145,8 +145,8 @@ function parseCsv(text: string): Record<string, string>[] {
 
 let cbCache: { at: number; data: BidOpportunity[] } | null = null;
 
-export async function fetchCanadaBuys(): Promise<BidOpportunity[]> {
-  if (cbCache && Date.now() - cbCache.at < 3600_000) return cbCache.data;
+export async function fetchCanadaBuys(force = false): Promise<BidOpportunity[]> {
+  if (!force && cbCache && Date.now() - cbCache.at < 3600_000) return cbCache.data;
   // CSV is ~6.6MB, over Next's 2MB data-cache limit: bypass it, cache in memory.
   const res = await fetch(
     "https://canadabuys.canada.ca/opendata/pub/openTenderNotice-ouvertAvisAppelOffres.csv",
@@ -186,20 +186,26 @@ function str(v: unknown): string {
   return typeof v === "string" ? v : "";
 }
 
-export async function fetchAPC(): Promise<{ items: BidOpportunity[]; status: string }> {
-  if (apcCache && Date.now() - apcCache.at < 3600_000) return { items: apcCache.data, status: apcCache.status };
+export async function fetchAPC(force = false): Promise<{ items: BidOpportunity[]; status: string }> {
+  if (!force && apcCache && Date.now() - apcCache.at < 3600_000) return { items: apcCache.data, status: apcCache.status };
   const seen = new Map<string, BidOpportunity>();
   let ok = 0;
   let lastError = "";
   for (const query of APC_QUERIES) {
     try {
-      const payloads = [
+      // APC 改版（2026.12.14）后 UI 是 Text-Phrases 列表模型，旧 {query,...}
+      // 格式返回 400。按可能性依次试新格式；全失败时把 400 响应体带回
+      // 状态行（admin-only 页面），验证错误通常会点名缺的字段。
+      const payloads: Record<string, unknown>[] = [
+        { textPhrases: [query], limit: 20, offset: 0, filter: { statuses: ["OPEN"] } },
+        { query, limit: 20, offset: 0, filter: { statuses: ["OPEN"] }, sortOptions: [{ field: "PostDateTime", direction: "desc" }] },
+        { textPhrases: [query], pageSize: 20, page: 0, postingStatuses: ["OPEN"] },
+        { query, limit: 20, offset: 0, filter: { postingStatuses: ["OPEN"] } },
+        { textPhrases: [query], limit: 20, offset: 0 },
         { query, limit: 20, offset: 0, filter: { statuses: ["OPEN"] } },
-        { query, pageSize: 20, page: 0, statuses: ["OPEN"] },
-        { searchText: query, limit: 20, offset: 0 },
-        { query, limit: 20, offset: 0 },
       ];
       let res: Response | null = null;
+      let errBody = "";
       for (const payload of payloads) {
         res = await fetch("https://purchasing.alberta.ca/api/opportunity/search", {
           method: "POST",
@@ -208,12 +214,13 @@ export async function fetchAPC(): Promise<{ items: BidOpportunity[]; status: str
           body: JSON.stringify(payload),
         });
         if (res.ok) break;
+        if (!errBody) errBody = (await res.text().catch(() => "")).slice(0, 300);
       }
       if (!res) continue;
-      if (!res.ok) { lastError = `HTTP ${res.status}`; continue; }
-      const json = (await res.json()) as { values?: ApcRecord[] };
+      if (!res.ok) { lastError = `HTTP ${res.status}${errBody ? ` ${errBody}` : ""}`; continue; }
+      const json = (await res.json()) as { values?: ApcRecord[]; items?: ApcRecord[]; results?: ApcRecord[]; data?: ApcRecord[] };
       ok++;
-      for (const v of json.values ?? []) {
+      for (const v of json.values ?? json.items ?? json.results ?? json.data ?? []) {
         const ref = str(v.referenceNumber);
         const item = screen({
           title: str(v.shortTitle) || str(v.title),
