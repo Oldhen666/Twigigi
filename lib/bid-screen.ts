@@ -199,13 +199,14 @@ export async function fetchAPC(force = false): Promise<{ items: BidOpportunity[]
       const filter = { statuses: [{ value: "Open", selected: true }], textPhrases: [query],
         postDateRange: "Last30Days", closeDateRange: "Next90Days", deliveryRegion: "" };
       const payloads: Record<string, unknown>[] = [
-        { filter, pageSize: 20, pageIndex: 0 },
-        { filter, skip: 0, take: 20 },
-        { filter },
-        { filter, page: 1, pageSize: 20 },
-        { filter: { ...filter, categories: [], unspscCodes: [], opportunityTypes: [], organizations: [] }, limit: 20, offset: 0 },
-        { filter: { ...filter, deliveryRegion: "All" }, limit: 20, offset: 0 },
+        { filter, limit: 20, offset: 0, sortOptions: [{ field: "PostDateTime", direction: "desc" }] },
+        { filter: { ...filter, sortOptions: [{ field: "PostDateTime", direction: "desc" }] }, limit: 20, offset: 0 },
+        { filter, limit: 20, offset: 0, sort: "PostDateTime desc" },
+        { filter: { ...filter, textPhrases: [] }, limit: 20, offset: 0 },
+        { filter: { ...filter, statuses: [{ value: "Open", selected: true }, { value: "Closed", selected: false }] }, limit: 20, offset: 0 },
+        { filter: { ...filter, deliveryRegion: "All Regions" }, limit: 20, offset: 0 },
       ];
+
 
 
 
