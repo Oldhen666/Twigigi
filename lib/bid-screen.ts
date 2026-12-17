@@ -200,12 +200,12 @@ export async function fetchAPC(force = false): Promise<{ items: BidOpportunity[]
         statuses: [{ value: "OPEN", selected: true }], textPhrases: [query],
         postDateRange: post, closeDateRange: close, deliveryRegion: region }, limit: 20, offset: 0 });
       const payloads: Record<string, unknown>[] = [
-        mk("Last30Days", "Next90Days", []),
-        mk("30", "90", []),
-        mk("Last 30 Days", "Next 90 Days", []),
-        mk("", "", []),
-        mk("ALL", "ALL", []),
-        mk("Past30Days", "Within90Days", []),
+        mk("Last30Days", "Next90Days", ""),
+        mk("Last30Days", "Next90Days", "All"),
+        mk("Last30Days", "Next90Days", "Edmonton"),
+        mk("", "", ""),
+        mk("ALL", "ALL", "ALL"),
+        mk("Last30Days", "Next90Days", "Alberta"),
       ];
 
 
