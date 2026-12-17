@@ -5,10 +5,11 @@ import type { BidOpportunity } from "@/lib/bid-screen";
 import AttachedDocs from "./detail/attached-docs";
 
 const T = {
-  zh: { inbox: "招标收件箱", all: "全部标", follow: "跟进", watch: "观察", skip: "跳过", teardown: "文件拆标", search: "搜索标题 / 买家 / 编号", type: "类型", source: "来源", sort: "排序", closing: "截止日期", newest: "最新发布", score: "匹配分", days: "天后截止", posted: "发布", buyer: "买家", orig: "原公告", empty: "没有符合筛选的标。", pick: "从中间列表选一个标查看详情", key: "关键信息", scope: "Scope（工作范围，原文）", docs: "标书文件", verdict: "筛标判断", matched: "命中", veto: "否决", none: "无", loading: "加载详情…", last30: "最近 30 天" },
+  zh: { inbox: "招标收件箱", all: "全部标", follow: "跟进", watch: "观察", skip: "跳过", teardown: "文件拆标", search: "搜索标题 / 买家 / 编号", type: "类型", source: "来源", sort: "排序", closing: "截止日期", newest: "最新发布", score: "匹配分", days: "天后截止", posted: "发布", buyer: "买家", orig: "原公告", empty: "没有符合筛选的标。", pick: "从中间列表选一个标查看详情", key: "关键信息", scope: "工作范围（中文译文）", docs: "标书文件", verdict: "筛标判断", matched: "命中", veto: "否决", none: "无", loading: "加载详情…", last30: "最近 30 天" },
   en: { inbox: "Bid Inbox", all: "All tenders", follow: "Follow", watch: "Watch", skip: "Skip", teardown: "Teardown", search: "Search title / buyer / number", type: "Type", source: "Source", sort: "Sort", closing: "Closing date", newest: "Newest", score: "Match score", days: "days left", posted: "Posted", buyer: "Buyer", orig: "Original", empty: "No tenders match.", pick: "Select a tender from the list", key: "Key facts", scope: "Scope (verbatim)", docs: "Tender documents", verdict: "Screening", matched: "Matched", veto: "Veto", none: "none", loading: "Loading…", last30: "Last 30 days" },
 } as const;
 type Lang = keyof typeof T;
+const TYPE_ZH: Record<string,string> = { RFP:"RFP 提案", RFQ:"RFQ 报价", RFI:"RFI 信息征集", ITT:"ITT 投标邀请", "SO/SA":"SO/SA 长期供货", "Invitation to Qualify":"资格预审", Other:"其他" };
 
 const I = ({ d }: { d: string }) => (
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0"><path d={d} /></svg>
@@ -92,14 +93,20 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
       if (r.ok) {
         const d = await r.json();
         setDetail(d);
-        if (lang === "zh" && d.detail?.scope && !zh[d.detail.scope]) {
-          const tr = await fetch("/api/bid/translate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ texts: [d.detail.scope] }) });
-          const td = await tr.json().catch(() => ({}));
-          if (td.texts?.[0]) setZh((prev) => ({ ...prev, [d.detail.scope]: td.texts[0] }));
+        if (lang === "zh" && d.detail) {
+          const fields = [d.detail.category, d.detail.region, ...(d.detail.extra ?? []).map((e: [string,string]) => e[1]),
+            ...(d.verdict?.matched ?? []), ...(d.verdict?.veto ?? [])].filter((x: string) => x && /[A-Za-z]{3}/.test(x) && !zh[x]);
+          const uniq = [...new Set(fields)];
+          if (uniq.length) {
+            const tr = await fetch("/api/bid/translate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ texts: uniq }) });
+            const td = await tr.json().catch(() => ({}));
+            if (td.texts) setZh((prev) => { const n = { ...prev }; uniq.forEach((x, idx) => (n[x] = td.texts[idx] ?? x)); return n; });
+          }
         }
       }
     } finally { setLoading(false); }
   }
+  useEffect(() => { if (sel) pick(sel); /* eslint-disable-next-line */ }, [lang]);
   const nav = (key: string, label: string, n: number, icon: string) => (
     <button key={key} onClick={() => setVerdict(key)}
       className={`flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm ${verdict === key ? "bg-blue-700 font-semibold text-white" : "text-slate-600 hover:bg-slate-100"}`}>
@@ -110,10 +117,10 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
   const vlabel: Record<string, string> = { follow: t.follow, watch: t.watch, skip: t.skip };
   const rows: [string, string][] = detail ? ([
     [t.buyer, detail.detail.buyer], [t.closing, detail.detail.closing], [t.posted, detail.detail.published],
-    [lang === "zh" ? "类别" : "Category", detail.detail.category],
-    [lang === "zh" ? "交付地区" : "Region", detail.detail.region],
+    [lang === "zh" ? "类别" : "Category", lang === "zh" ? (zh[detail.detail.category] ?? detail.detail.category) : detail.detail.category],
+    [lang === "zh" ? "交付地区" : "Region", lang === "zh" ? (zh[detail.detail.region] ?? detail.detail.region) : detail.detail.region],
     [lang === "zh" ? "合同期" : "Contract period", detail.detail.contractPeriod],
-    ...detail.detail.extra,
+    ...detail.detail.extra.map(([k, v]): [string,string] => [k, lang === "zh" ? (zh[v] ?? v) : v]),
   ].filter(([, v]) => v) as [string, string][]) : [];
   return (
     <div className="flex h-screen w-full font-sans">
@@ -137,7 +144,7 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
             className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" />
           <div className="mt-2 flex flex-wrap gap-1.5">
             <select aria-label={t.type} value={type} onChange={(e) => setType(e.target.value)} className={selCls}>
-              <option value="all">{t.type}: {t.all}</option>{types.map((x) => <option key={x}>{x}</option>)}
+              <option value="all">{t.type}: {t.all}</option>{types.map((x) => <option key={x} value={x}>{lang === "zh" ? (TYPE_ZH[x] ?? x) : x}</option>)}
             </select>
             <select aria-label={t.source} value={source} onChange={(e) => setSource(e.target.value)} className={selCls}>
               <option value="all">{t.source}: {t.all}</option><option>APC</option><option>CanadaBuys</option>
@@ -160,10 +167,10 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
                   <span className="ml-auto text-xs text-slate-500">{i.closing}</span>
                 </span>
                 <span className="mt-1.5 flex items-center gap-2 text-xs">
-                  <span className={`rounded px-1.5 py-0.5 font-bold text-white ${TYPE_CLS[i.type] ?? "bg-slate-500"}`}>{i.type}</span>
+                  <span className={`rounded px-1.5 py-0.5 font-bold text-white ${TYPE_CLS[i.type] ?? "bg-slate-500"}`}>{lang === "zh" ? (TYPE_ZH[i.type] ?? i.type) : i.type}</span>
                   <span className="text-slate-500">{i.source} · {i.solicitation}</span>
                 </span>
-                <span className="mt-1 block text-sm font-semibold leading-snug">{lang === "zh" ? (zh[i.title] ?? i.title) : i.title}</span>
+                <span className="mt-1 block text-sm font-semibold leading-snug">{lang === "zh" ? (zh[i.title] ?? "翻译中…") : i.title}</span>
                 <span className="mt-0.5 block truncate text-xs text-slate-500">
                   {vlabel[verdictOf(i)]} · {i.daysLeft} {t.days}
                 </span>
@@ -182,8 +189,8 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
         {!sel && <p className="text-sm text-slate-500">{t.pick}</p>}
         {sel && (
           <>
-            <p className="text-xs font-semibold text-slate-500">{sel.type} · {sel.source} · {sel.solicitation}</p>
-            <h2 className="mt-1 text-2xl font-bold leading-snug">{lang === "zh" ? (zh[sel.title] ?? sel.title) : sel.title}</h2>
+            <p className="text-xs font-semibold text-slate-500">{lang === "zh" ? (TYPE_ZH[sel.type] ?? sel.type) : sel.type} · {sel.source} · {sel.solicitation}</p>
+            <h2 className="mt-1 text-2xl font-bold leading-snug">{lang === "zh" ? (zh[sel.title] ?? "翻译中…") : sel.title}</h2>
             <div className="mt-3 flex gap-2">
               {(["follow", "watch", "skip"] as const).map((v) => (
                 <button key={v} onClick={() => mark(sel, v)}
@@ -196,8 +203,8 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
             {detail?.verdict && (
               <section className="mt-5 rounded-md border border-slate-200 bg-white p-4 text-sm">
                 <p className="font-semibold">{t.verdict}：{vlabel[detail.verdict.verdict]}（{detail.verdict.score} · {detail.verdict.daysLeft} {t.days}）</p>
-                <p className="mt-1 text-slate-500">{t.matched}：{detail.verdict.matched.join(", ") || t.none}
-                  {detail.verdict.veto.length ? ` · ${t.veto}：${detail.verdict.veto.join("、")}` : ""}</p>
+                <p className="mt-1 text-slate-500">{t.matched}：{detail.verdict.matched.map((x) => lang === "zh" ? (zh[x] ?? x) : x).join("、") || t.none}
+                  {detail.verdict.veto.length ? ` · ${t.veto}：${detail.verdict.veto.map((x) => lang === "zh" ? (zh[x] ?? x) : x).join("、")}` : ""}</p>
               </section>
             )}
             {detail && (
@@ -210,11 +217,11 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
                 </dl>
               </section>
             )}
-            <AttachedDocs source={sel.source} id={sel.ref} />
+            <AttachedDocs source={sel.source} id={sel.ref} lang={lang} />
             {detail?.detail.scope && (
               <section className="mt-5 rounded-md border border-slate-200 bg-white p-4">
                 <h3 className="flex items-center gap-2 text-base font-bold text-slate-900"><I d={ICON.doc} />{t.scope}</h3>
-                <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{lang === "zh" ? (zh[detail.detail.scope] ?? detail.detail.scope) : detail.detail.scope}</p>
+                <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{detail.detail.scope}</p>
               </section>
             )}
             {detail && (
