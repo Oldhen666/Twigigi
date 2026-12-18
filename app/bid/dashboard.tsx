@@ -202,6 +202,7 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
                   {v === "follow" ? "★ " : ""}{vlabel[v]}
                 </button>
               ))}
+              {(detail?.detail.url || sel.url) && <a href={detail?.detail.url || sel.url} target="_blank" rel="noreferrer" className="rounded-md bg-blue-700 px-3 py-1.5 text-sm font-semibold text-white">{t.orig} ↗</a>}
             </div>
             {loading && <p className="mt-4 text-sm text-slate-500">{t.loading}</p>}
             {detail && (
