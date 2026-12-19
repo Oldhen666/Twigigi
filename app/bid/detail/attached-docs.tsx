@@ -76,6 +76,7 @@ export default function AttachedDocs({ source, id, lang = "zh" }: { source: stri
           {zh ? "全部下载 ZIP" : "Download all (ZIP)"}
         </a>
       )}
+      <button onClick={async () => { setMsg(zh ? "排队中…" : "Queued…"); const r = await fetch("/api/bid/request-download", { method: "POST", headers: {"content-type":"application/json"}, body: JSON.stringify({source,id}) }); const d = await r.json().catch(()=>({})); setMsg(r.ok ? (zh ? "已排队，家里电脑下载后自动附上，稍后刷新" : "Queued") : (d.error || "失败")); }} className="mt-4 mr-2 inline-block rounded bg-blue-700 px-4 py-1.5 text-sm font-semibold text-white">{zh ? "一键下载文件" : "Download documents"}</button>
       <label className="mt-4 inline-block cursor-pointer rounded border border-slate-200 px-4 py-1.5 text-sm font-semibold">
         {busy ? (zh ? "上传中…" : "Uploading…") : (zh ? "附上标书文件（PDF 自动拆标）" : "Attach tender document (auto teardown)")} 
         <input type="file" multiple className="hidden" onChange={(e) => upload(e.target.files)} />
