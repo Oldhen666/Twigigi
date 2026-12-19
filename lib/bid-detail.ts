@@ -72,7 +72,7 @@ export async function canadaBuysDetail(solicitation: string): Promise<BidDetail 
     region: g("regionsOfOpportunity-regionAppelOffres-eng") || g("regionsOfDelivery-regionsLivraison-eng"),
     contractPeriod: [g("expectedContractStartDate-dateDebutContratPrevue"), g("expectedContractEndDate-dateFinContratPrevue")].filter(Boolean).join(" → "),
     description: decodeEntities(g("tenderDescription-descriptionAppelOffres-eng")),
-    url: g("noticeURL-URLavis-eng"),
+    url: g("noticeURL-URLavis-eng") || `https://canadabuys.canada.ca/en/tender-opportunities?search=${encodeURIComponent(solicitation)}`,
     documents: [],
     attachmentUrls: (g("attachment-piecesJointes-eng") || "")
       .split(/[,\s]+/).map((u) => u.trim()).filter((u) => /^https?:\/\//i.test(u)),

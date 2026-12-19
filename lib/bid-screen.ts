@@ -164,7 +164,7 @@ export async function fetchCanadaBuys(force = false): Promise<BidOpportunity[]> 
       category: r["procurementCategory-categorieApprovisionnement"] || "",
       closing: r["tenderClosingDate-appelOffresDateCloture"] || "",
       source: "CanadaBuys",
-      url: r["noticeURL-URLavis-eng"] || "",
+      url: r["noticeURL-URLavis-eng"] || `https://canadabuys.canada.ca/en/tender-opportunities?search=${encodeURIComponent(r["solicitationNumber-numeroSollicitation"]||"")}`,
       type: r["noticeType-avisType-eng"] || "",
       posted: r["publicationDate-datePublication"] || "",
     });
