@@ -390,7 +390,7 @@ function claimPublicUsername(userId: string, raw: string): FormState {
 async function signInAccount(formData: FormData): Promise<OpenedAccount> {
   const email = text(formData, "email").trim().toLowerCase();
   const password = text(formData, "password");
-  const user = findUserByEmail(email);
+  const user = findUserByEmail(email) ?? findUserByUsername(email);
   if (!user || !bcrypt.compareSync(password, user.passwordHash)) {
     return { error: "Email or password is incorrect." };
   }
