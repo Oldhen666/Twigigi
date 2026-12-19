@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import type { BidOpportunity } from "@/lib/bid-screen";
 import AttachedDocs from "./detail/attached-docs";
@@ -39,6 +40,7 @@ type Detail = {
 };
 
 export default function Dashboard({ items, status }: { items: BidOpportunity[]; status: string }) {
+  const router = useRouter();
   const [lang, setLang] = useState<Lang>("zh");
   const [q, setQ] = useState("");
   const [type, setType] = useState("all");
@@ -142,7 +144,7 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
       </aside>
       <section className="flex w-full max-w-md shrink-0 flex-col border-r border-slate-200 lg:w-[26rem]">
         <div className="border-b border-slate-200 p-3">
-          <h1 className="text-lg font-bold">{t.inbox} <span className="text-sm font-normal text-slate-500">{filtered.length}</span></h1>
+          <div className="flex items-center justify-between"><h1 className="text-lg font-bold">{t.inbox} <span className="text-sm font-normal text-slate-500">{filtered.length}</span></h1><button onClick={() => router.refresh()} className="rounded-md border border-slate-300 px-3 py-1 text-sm font-semibold">↻ {lang === "zh" ? "刷新" : "Refresh"}</button></div>
           <input value={q} onChange={(e) => { setQ(e.target.value); setShown(50); }} placeholder={t.search}
             className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" />
           <div className="mt-2 flex flex-wrap gap-1.5">
