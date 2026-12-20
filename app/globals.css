@@ -251,3 +251,6 @@ button:not(.bg-forest):not(.border):not(:disabled):active {
     animation: none;
   }
 }
+
+[data-profile-card] [data-edit-only] { display: none; }
+[data-profile-card].editing [data-edit-only] { display: revert; }

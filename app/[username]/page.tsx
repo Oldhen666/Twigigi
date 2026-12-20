@@ -15,6 +15,7 @@ import { Stars } from "@/components/stars";
 import { listingStillPaid } from "@/lib/billing";
 import { getCurrentUser, getImpersonation } from "@/lib/auth";
 import { UsernameForm } from "@/components/username-form";
+import { ProfileEditToggle } from "@/components/profile-edit-toggle";
 import { filterLiveTwigs, getPublicSeller, staticProductParams } from "@/lib/catalog";
 import { sellerPath } from "@/lib/seller-route";
 import { findUserById, findUserByUsername, followerCount, isFollowing, listingLikes, listSellerReviews, sellerBusinessProfiles, sellerProducts, type ReviewRecord } from "@/lib/db";
@@ -156,16 +157,16 @@ async function SellerPage({
         Customers see your shop, including people who are not signed in. They can browse products, read reviews, and like a product.
         <Link href={`${pagePath}?shop=1`} className="ml-2 font-medium text-forest">View shop</Link>
       </p>
-      <section className="mt-6 rounded-3xl border border-line bg-card p-4 sm:p-5">
+      <section data-profile-card className="mt-6 rounded-3xl border border-line bg-card p-4 sm:p-5">
         <div className="flex gap-4">
           <span className="flex shrink-0 flex-col items-center gap-1">
             <SellerAvatar name={seller.displayName} username={seller.username} image={profile?.hub.avatarUrl || businesses.find((b) => b.logo)?.logo || ""} accent={profile?.hub.accent ?? ""} size={56} />
-            {owner ? <Link href="/dashboard/settings" className="text-xs font-medium text-forest underline-offset-2 hover:underline">Edit photo</Link> : null}
+            {owner ? <Link href="/dashboard/settings" data-edit-only className="text-xs font-medium text-forest underline-offset-2 hover:underline">Change photo</Link> : null}
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex items-start justify-between gap-3">
               {owner && account ? <UsernameForm username={account.username} next={pagePath} /> : <h1 className="text-xl font-semibold">{seller.username}</h1>}
-              {owner ? null : account ? (
+              {owner ? <ProfileEditToggle /> : account ? (
                 <form action={toggleFollowSeller}>
                   <input type="hidden" name="seller" value={seller.username} />
                   <input type="hidden" name="next" value={pagePath} />
@@ -195,7 +196,12 @@ async function SellerPage({
             {owner && account ? <p className="mt-1 text-sm text-muted">Logged in as {account.email}</p> : null}
           </div>
         </div>
-        {owner ? <SellerBio bio={profile?.bio ?? ""} next={pagePath} /> : profile?.bio ? <p className="mt-3 text-sm leading-6 text-muted">{profile.bio}</p> : null}
+        {owner ? (
+          <>
+            <p className="mt-3 text-sm leading-6 text-muted">{profile?.bio || "Seller bio and business information can appear here."}</p>
+            <span data-edit-only><SellerBio bio={profile?.bio ?? ""} next={pagePath} /></span>
+          </>
+        ) : profile?.bio ? <p className="mt-3 text-sm leading-6 text-muted">{profile.bio}</p> : null}
         {businesses.length > 0 ? (
           <div className="mt-5 space-y-5 border-t border-line pt-5">
             {businesses.map((business) => (
