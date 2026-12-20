@@ -34,6 +34,7 @@ export function UsernameForm({ username, next, changeLabel = false }: { username
         >
           <form
             action={action}
+            onSubmit={(event) => event.stopPropagation()}
             role="dialog"
             aria-modal="true"
             aria-labelledby="username-title"
