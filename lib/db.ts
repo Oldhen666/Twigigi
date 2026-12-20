@@ -112,6 +112,7 @@ function openDatabase() {
   // database inside it is wiped on every deploy.
   const directory = process.env.TWIGIGI_DATA_DIR || path.join(process.cwd(), "data");
   fs.mkdirSync(directory, { recursive: true });
+  console.log("[twigigi-db] directory:", directory, "cwd:", process.cwd(), "env set:", Boolean(process.env.TWIGIGI_DATA_DIR));
   const db = new DatabaseSync(path.join(directory, "twigigi.db"));
   // busy_timeout first: parallel build workers opening a fresh DB race on
   // journal_mode/migrations and otherwise fail with "database is locked".
