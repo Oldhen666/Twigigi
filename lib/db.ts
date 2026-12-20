@@ -5045,8 +5045,8 @@ export function updateMessageStatus(id: string, userId: string, status: MessageR
 function seedIfEmpty() {
   db.exec("BEGIN IMMEDIATE");
   try {
-    const existing = one("SELECT COUNT(*) AS n FROM users");
-    if (num(existing?.n) > 0) {
+    const existing = one("SELECT id FROM users WHERE id = 'usr_ava'");
+    if (existing) {
       db.exec("COMMIT");
       return;
     }
