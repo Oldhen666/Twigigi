@@ -43,8 +43,8 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
   const router = useRouter();
   const [lang, setLang] = useState<Lang>("zh");
   const [q, setQ] = useState("");
-  const [type, setType] = useState("all");
-  const [source, setSource] = useState("all");
+  const [type, setType] = useState<string[]>([]);
+  const [source, setSource] = useState<string[]>([]);
   const [verdict, setVerdict] = useState("all");
   const [sort, setSort] = useState("closing");
   const [shown, setShown] = useState(50);
@@ -72,7 +72,7 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const out = items.filter((i) =>
-      (type === "all" || i.type === type) && (source === "all" || i.source === source) &&
+      (!type.length || type.includes(i.type)) && (!source.length || source.includes(i.source)) &&
       (verdict === "all" || verdictOf(i) === verdict) &&
       (!needle || (i.title + " " + i.buyer + " " + i.solicitation).toLowerCase().includes(needle)));
     if (sort === "closing") out.sort((a, b) => a.closing.localeCompare(b.closing));
@@ -148,12 +148,8 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
           <input value={q} onChange={(e) => { setQ(e.target.value); setShown(50); }} placeholder={t.search}
             className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" />
           <div className="mt-2 flex flex-wrap gap-1.5">
-            <select aria-label={t.type} value={type} onChange={(e) => setType(e.target.value)} className={selCls}>
-              <option value="all">{t.type}: {t.all}</option>{types.map((x) => <option key={x} value={x}>{lang === "zh" ? (TYPE_ZH[x] ?? x) : x}</option>)}
-            </select>
-            <select aria-label={t.source} value={source} onChange={(e) => setSource(e.target.value)} className={selCls}>
-              <option value="all">{t.source}: {t.all}</option><option>APC</option><option>CanadaBuys</option>
-            </select>
+            <div className="flex flex-wrap items-center gap-1"><span className="text-xs text-slate-500">{t.type}:</span>{types.map((x) => <button key={x} onClick={() => setType(type.includes(x) ? type.filter((y) => y !== x) : [...type, x])} className={`rounded-full px-2 py-1 text-xs font-semibold ${type.includes(x) ? "bg-blue-700 text-white" : "border border-slate-300 text-slate-600"}`}>{lang === "zh" ? (TYPE_ZH[x] ?? x) : x}</button>)}</div>
+            <div className="flex flex-wrap items-center gap-1"><span className="text-xs text-slate-500">{t.source}:</span>{["APC","CanadaBuys"].map((x) => <button key={x} onClick={() => setSource(source.includes(x) ? source.filter((y) => y !== x) : [...source, x])} className={`rounded-full px-2 py-1 text-xs font-semibold ${source.includes(x) ? "bg-blue-700 text-white" : "border border-slate-300 text-slate-600"}`}>{x}</button>)}</div>
             <select aria-label={t.sort} value={sort} onChange={(e) => setSort(e.target.value)} className={selCls}>
               <option value="closing">{t.sort}: {t.closing}</option>
               <option value="newest">{t.sort}: {t.newest}</option>
