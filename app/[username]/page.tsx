@@ -14,7 +14,6 @@ import { SellerStore, type ShopListing, type ShopReview } from "@/components/sel
 import { Stars } from "@/components/stars";
 import { listingStillPaid } from "@/lib/billing";
 import { getCurrentUser, getImpersonation } from "@/lib/auth";
-import { DisplayNameForm } from "@/components/display-name-form";
 import { UsernameForm } from "@/components/username-form";
 import { filterLiveTwigs, getPublicSeller, staticProductParams } from "@/lib/catalog";
 import { sellerPath } from "@/lib/seller-route";
@@ -165,7 +164,7 @@ async function SellerPage({
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex items-start justify-between gap-3">
-              {owner && account ? <DisplayNameForm name={account.displayName} next={pagePath} /> : <h1 className="text-xl font-semibold">{seller.displayName}</h1>}
+              {owner && account ? <UsernameForm username={account.username} next={pagePath} /> : <h1 className="text-xl font-semibold">{seller.username}</h1>}
               {owner ? null : account ? (
                 <form action={toggleFollowSeller}>
                   <input type="hidden" name="seller" value={seller.username} />
@@ -193,9 +192,6 @@ async function SellerPage({
               {place ? <span>{place}</span> : null}
             </p>
             <p className="mt-1 text-sm text-muted">{listingLabel}{followers > 0 ? ` · ${followerLabel}` : ""}</p>
-            <p className="mt-1 text-sm text-muted">
-              {owner && account ? <UsernameForm username={account.username} next={pagePath} /> : seller.username}
-            </p>
             {owner && account ? <p className="mt-1 text-sm text-muted">Logged in as {account.email}</p> : null}
           </div>
         </div>

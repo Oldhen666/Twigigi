@@ -93,7 +93,7 @@ async function BuyDetails({
         {onSale ? (
           <p className="mt-2 flex flex-wrap items-baseline gap-3">
             <span className="font-serif text-2xl text-danger">{formatMoney(unit, product.currency)}</span>
-            <span className="text-base text-muted line-through">{formatMoney(originalUnit, product.currency)}</span>
+            <span className="text-base text-muted line-through decoration-red-600 decoration-2">{formatMoney(originalUnit, product.currency)}</span>
           </p>
         ) : (
           <p className="mt-2 font-serif text-2xl text-forest">{formatMoney(unit, product.currency)}</p>

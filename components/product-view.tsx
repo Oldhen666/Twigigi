@@ -200,7 +200,7 @@ export async function ProductView({
               {onSale ? (
                 <p className="mt-2 flex flex-wrap items-baseline gap-3">
                   <span className="font-serif text-3xl text-danger">{listingPrice(product)}</span>
-                  <span className="text-lg text-muted line-through">{listingPrice({ ...product, salePriceCents: null })}</span>
+                  <span className="text-lg text-muted line-through decoration-red-600 decoration-2">{listingPrice({ ...product, salePriceCents: null })}</span>
                   <span className="rounded-full bg-red-50 px-2 py-0.5 text-sm font-medium text-danger">
                     Save {salePercent(product.priceCents, product.salePriceCents ?? null)}%
                   </span>

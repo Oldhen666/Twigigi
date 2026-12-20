@@ -24,6 +24,7 @@ export type PagePreviewDraft = {
   location: string;
   images: string[];
   priceLabel: string | null;
+  originalPriceLabel: string | null;
   methods: { label: string; detail: string }[];
   ctaLabel: string;
   phone: string;
@@ -33,22 +34,22 @@ export type PagePreviewDraft = {
   sellerName: string;
 };
 
-function previewPrice(cta: Cta, formData: FormData) {
+function previewPrice(cta: Cta, formData: FormData): { label: string; original: string | null } {
   if (cta === "quote") {
     const priced = quotePriceFromForm(formData, saleCurrency({ cta, location: text(formData, "location") }), false);
-    return quotePriceLabel(priced.price);
+    return { label: quotePriceLabel(priced.price), original: null };
   }
   const price = text(formData, "price");
-  if (!/^\d+(\.\d{1,2})?$/.test(price)) return cta === "buy" || cta === "file" ? "Add a price" : "Pricing on request";
+  if (!/^\d+(\.\d{1,2})?$/.test(price)) return { label: cta === "buy" || cta === "file" ? "Add a price" : "Pricing on request", original: null };
   const regular = Math.round(Number(price) * 100);
   const saleRaw = text(formData, "salePrice");
   if (/^\d+(\.\d{1,2})?$/.test(saleRaw)) {
     const sale = Math.round(Number(saleRaw) * 100);
     if (sale >= 50 && sale < regular) {
-      return `${formatMoney(sale, saleCurrency({ cta, location: text(formData, "location") }))} (was ${formatMoney(regular, saleCurrency({ cta, location: text(formData, "location") }))})`;
+      return { label: formatMoney(sale, saleCurrency({ cta, location: text(formData, "location") })), original: formatMoney(regular, saleCurrency({ cta, location: text(formData, "location") })) };
     }
   }
-  return formatMoney(regular, saleCurrency({ cta, location: text(formData, "location") }));
+  return { label: formatMoney(regular, saleCurrency({ cta, location: text(formData, "location") })), original: null };
 }
 
 export function readPagePreview(formData: FormData, images: string[], cta: Cta, sellerName: string): PagePreviewDraft {
@@ -80,7 +81,7 @@ export function readPagePreview(formData: FormData, images: string[], cta: Cta, 
     description: text(formData, "description"),
     location: text(formData, "location"),
     images,
-    priceLabel: previewPrice(cta, formData),
+    ...(() => { const p = previewPrice(cta, formData); return { priceLabel: p.label, originalPriceLabel: p.original }; })(),
     methods,
     ctaLabel: ctaCopy(cta).label,
     phone: text(formData, "contactPhone"),
@@ -117,7 +118,14 @@ export function PagePreview({ draft }: { draft: PagePreviewDraft }) {
               <p className="mt-1 text-sm">{draft.brand}</p>
             </div>
           ) : null}
-          {draft.priceLabel ? <p className="mt-2 font-serif text-3xl text-forest">{draft.priceLabel}</p> : null}
+          {draft.priceLabel ? (
+            <p className="mt-2 flex flex-wrap items-baseline gap-3">
+              <span className="font-serif text-3xl text-forest">{draft.priceLabel}</span>
+              {draft.originalPriceLabel ? (
+                <span className="font-serif text-xl text-muted line-through decoration-red-600 decoration-2">{draft.originalPriceLabel}</span>
+              ) : null}
+            </p>
+          ) : null}
           {draft.methods.length > 0 ? (
             <ul className="mt-3 flex flex-wrap gap-2">
               {draft.methods.map((method) => (

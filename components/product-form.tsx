@@ -410,12 +410,6 @@ export function ProductForm({
     if (name === "description") {
       const visible = descriptionPlain(value);
       if (visible.length > 2000) return `Keep the description under 2,000 characters (${visible.length.toLocaleString("en-US")} so far).`;
-      if (visible.length < 10) {
-        const remaining = 10 - visible.length;
-        return remaining === 10
-          ? "Add a short description of at least 10 characters."
-          : `Add ${remaining} more character${remaining === 1 ? "" : "s"} (at least 10).`;
-      }
       return null;
     }
     if (name === "videoUrl") {
@@ -1319,12 +1313,11 @@ export function ProductForm({
         <div>
           <span className={labelClass}>
             Short description
-            <span className="text-danger"> *</span>
-            <span className="ml-1 font-normal text-muted"> Required</span>
+            <span className="ml-1 font-normal text-muted"> (optional)</span>
           </span>
           <DescriptionEditor
             value={textValue(draft, "description", product?.description)}
-            placeholder={file ? "What the buyer is getting:\n- File types, such as STL, 3MF, or STEP\n- Layer height, material, supports\n(at least 10 characters)" : "Description for your product/service:\n-Size / Dimensions\n-Material\n-Color\n-Capacity\n-Weight\n-What's included\n(at least 10 characters)"}
+            placeholder={file ? "What the buyer is getting:\n- File types, such as STL, 3MF, or STEP\n- Layer height, material, supports" : "Description for your product/service:\n-Size / Dimensions\n-Material\n-Color\n-Capacity\n-Weight\n-What's included"}
           />
           {visibleErrors.description ? <span className="mt-1 block text-sm text-danger">{visibleErrors.description}</span> : null}
         </div>

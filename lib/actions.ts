@@ -623,12 +623,6 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
   }
   if (descriptionLength > 2000) {
     errors.description = `Keep the description under 2,000 characters (${descriptionLength.toLocaleString("en-US")} so far).`;
-  } else if (!drafting && descriptionLength < 10) {
-    const remaining = 10 - descriptionLength;
-    errors.description =
-      remaining === 10
-        ? "Add a short description of at least 10 characters."
-        : `Add ${remaining} more character${remaining === 1 ? "" : "s"} (at least 10).`;
   }
   if (price === "invalid") errors.price = "Enter a price like 128 or 128.50.";
   if (salePrice === "invalid") errors.salePrice = "Enter a sale price like 99 or 99.50.";
@@ -3228,7 +3222,7 @@ export async function adminRenameUser(formData: FormData) {
   const name = text(formData, "displayName").trim();
   if (name.length < 2 || name.length > 60) redirect("/admin/users?error=Enter%20a%20name.");
   updateDisplayName(text(formData, "id"), name);
-  redirect("/admin/users");
+  redirect(`/admin/users?renamed=${encodeURIComponent(name)}`);
 }
 
 export async function enterSellerAccount(formData: FormData) {

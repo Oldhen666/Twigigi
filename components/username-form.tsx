@@ -22,7 +22,7 @@ export function UsernameForm({ username, next }: { username: string; next: strin
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="rounded-md hover:text-ink">
+      <button type="button" onClick={() => setOpen(true)} className="rounded-md text-xl font-semibold hover:text-ink">
         {username}
       </button>
       {open ? (

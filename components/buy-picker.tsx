@@ -170,7 +170,7 @@ export function BuyPicker({
         {hasSalePrice(priceCents, salePriceCents) && originalSelection?.priceCents != null && originalSelection.priceCents > unit ? (
           <p className="flex flex-wrap items-baseline gap-3">
             <span className="font-serif text-3xl text-danger">{formatMoney(unit, currency)}</span>
-            <span className="text-lg text-muted line-through">{formatMoney(originalSelection.priceCents, currency)}</span>
+            <span className="text-lg text-muted line-through decoration-red-600 decoration-2">{formatMoney(originalSelection.priceCents, currency)}</span>
             <span className="rounded-full bg-red-50 px-2 py-0.5 text-sm font-medium text-danger">
               Save {salePercent(priceCents, salePriceCents)}%
             </span>

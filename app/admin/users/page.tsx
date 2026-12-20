@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AdminListTools } from "@/components/admin-list-tools";
 import { RemoveUserForm } from "@/components/remove-user-form";
+import { SavedPopup } from "@/components/saved-popup";
 import { adminRenameUser, adminSuspendAccount, enterSellerAccount, setUserRole } from "@/lib/actions";
 import { emptyListMessage, includesText, pick, queryValue, sortRows } from "@/lib/admin-list";
 import { requireAdmin } from "@/lib/auth";
@@ -15,6 +16,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const admin = await requireAdmin();
   const query = await searchParams;
   const error = typeof query.error === "string" ? query.error : "";
+  const renamed = typeof query.renamed === "string" ? query.renamed : "";
   const q = queryValue(query.q);
   const role = pick(queryValue(query.role), ROLES);
   const state = pick(queryValue(query.state), STATES);
@@ -41,6 +43,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       <h1 className="font-serif text-4xl">Users</h1>
       <p className="mt-2 max-w-2xl text-sm text-muted">Everyone has the same account. Admin only opens this area.</p>
       {error ? <p className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-danger">{error}</p> : null}
+      {renamed ? <SavedPopup message={`Name updated to ${renamed}.`} /> : null}
       <AdminListTools
         path="/admin/users"
         q={q}
