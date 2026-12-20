@@ -16,7 +16,7 @@ export function ProfileEditToggle() {
       }}
       className="inline-flex h-8 items-center rounded-full border border-line bg-white px-3 text-xs font-medium text-forest"
     >
-      {editing ? "Done" : "Edit"}
+      {editing ? "Done" : "Edit profile"}
     </button>
   );
 }
