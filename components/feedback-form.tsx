@@ -5,6 +5,7 @@ import { submitFeedback } from "@/lib/actions";
 import { ui, type Lang } from "@/lib/i18n";
 import type { FormState } from "@/lib/types";
 import { buttonClass, inputClass, labelClass } from "@/components/ui";
+import { FileInput } from "@/components/file-input";
 
 export function FeedbackForm({ sellerId, lang, accent }: { sellerId: string; lang: Lang; accent: string }) {
   const [state, action, pending] = useActionState(submitFeedback, {} as FormState);
@@ -61,7 +62,7 @@ export function FeedbackForm({ sellerId, lang, accent }: { sellerId: string; lan
         </div>
       </fieldset>
       <label className="block"><span className={labelClass}>{t.photos}</span>
-        <input name="photos" type="file" accept="image/png,image/jpeg,image/webp" multiple className={`${inputClass} py-2`} />
+        <FileInput name="photos" accept="image/png,image/jpeg,image/webp" multiple />
         {err?.photos ? <span className="mt-1 block text-sm text-danger">{err.photos}</span> : null}</label>
       <label className="block"><span className={labelClass}>{t.stayUpToDate}</span>
         <input name="signupEmail" type="email" autoComplete="email" placeholder={t.signupHint} className={inputClass} />

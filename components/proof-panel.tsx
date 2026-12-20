@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { reviewOrderProof, sendOrderProof } from "@/lib/actions";
 import type { PersonalizationSnapshot } from "@/lib/personalization";
 import { buttonClass, ghostClass, inputClass } from "@/components/ui";
+import { FileInput } from "@/components/file-input";
 import type { FormState } from "@/lib/types";
 
 export function ProofPanel({
@@ -49,7 +50,7 @@ export function ProofPanel({
         <form action={action} className="mt-4 space-y-3">
           <input type="hidden" name="id" value={orderId} />
           <textarea name="note" rows={3} placeholder="Note for this proof" className={`${inputClass} h-auto py-3`} />
-          <input name="proof" type="file" accept="image/jpeg,image/png,image/webp" multiple required className={`${inputClass} py-2`} />
+          <FileInput name="proof" accept="image/jpeg,image/png,image/webp" multiple required />
           <p className="text-muted">JPG, PNG, or WebP, under 5 MB each. Up to 3.</p>
           <button disabled={pending} className={`${buttonClass} w-full`}>Send proof</button>
         </form>

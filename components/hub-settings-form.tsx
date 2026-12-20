@@ -4,6 +4,7 @@ import { useState } from "react";
 import { saveHub } from "@/lib/actions";
 import { HUB_BACKGROUNDS, type HubLink, type HubSettings } from "@/lib/hub";
 import { buttonClass, ghostClass, inputClass, labelClass } from "@/components/ui";
+import { FileInput } from "@/components/file-input";
 
 export function HubSettingsForm({ initial, bio }: { initial: HubSettings; bio: string }) {
   const [hub, setHub] = useState<HubSettings>(initial);
@@ -43,7 +44,7 @@ export function HubSettingsForm({ initial, bio }: { initial: HubSettings; bio: s
               // eslint-disable-next-line @next/next/no-img-element
               <img src={hub.avatarUrl} alt="" className="mb-2 size-14 rounded-full object-cover" />
             ) : null}
-            <input type="file" name="avatarFile" accept="image/jpeg,image/png,image/webp" aria-label="Upload logo or avatar" className={`${inputClass} py-2`} />
+            <FileInput name="avatarFile" accept="image/jpeg,image/png,image/webp" ariaLabel="Upload logo or avatar" />
             <span className="mt-1 block text-sm text-muted">Upload a JPG, PNG, or WebP under 5 MB — or paste an image URL below. Blank is fine: your pages show your initials instead.</span>
             <input value={hub.avatarUrl} onChange={(e) => set({ avatarUrl: e.target.value })} placeholder="/uploads/… or https://…" aria-label="Logo or avatar image URL" className={`${inputClass} mt-2`} /></div>
         </div>
