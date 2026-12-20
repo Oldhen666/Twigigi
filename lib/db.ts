@@ -116,7 +116,7 @@ function openDatabase() {
   // the build never touches (or depends on) the production database.
   const isBuild = process.env.NEXT_PHASE === "phase-production-build";
   const directory = isBuild
-    ? path.join(os.tmpdir(), "twigigi-build-data")
+    ? path.join(os.tmpdir(), `twigigi-build-data-${process.pid}`)
     : process.env.TWIGIGI_DATA_DIR || path.join(process.cwd(), "data");
   fs.mkdirSync(directory, { recursive: true });
   console.log("[twigigi-db] directory:", directory, "cwd:", process.cwd(), "env set:", Boolean(process.env.TWIGIGI_DATA_DIR));
