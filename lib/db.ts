@@ -107,7 +107,10 @@ type Row = Record<string, unknown>;
 const globalForDb = globalThis as unknown as { twigigiDb?: DatabaseSync };
 
 function openDatabase() {
-  const directory = path.join(process.cwd(), "data");
+  // TWIGIGI_DATA_DIR must point OUTSIDE the deployed app tree in production
+  // (e.g. Cloudways private_html): deploys replace the app directory, and a
+  // database inside it is wiped on every deploy.
+  const directory = process.env.TWIGIGI_DATA_DIR || path.join(process.cwd(), "data");
   fs.mkdirSync(directory, { recursive: true });
   const db = new DatabaseSync(path.join(directory, "twigigi.db"));
   // busy_timeout first: parallel build workers opening a fresh DB race on
