@@ -208,7 +208,6 @@ function buyPriceRange(product: {
   samePrice?: boolean;
   variants?: { priceCents: number; available?: boolean }[];
 }) {
-  if (product.samePrice !== false) return "";
   const prices = (product.variants ?? [])
     .filter((item) => item.available !== false && Number.isInteger(item.priceCents) && item.priceCents > 0)
     .map((item) => item.priceCents);

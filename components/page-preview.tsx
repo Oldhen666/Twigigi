@@ -1,8 +1,8 @@
 import { RichDescription } from "@/components/rich-description";
 import { saleCurrency } from "@/lib/billing";
-import { quotePriceFromForm, quotePriceLabel } from "@/lib/quote-price";
+import { listingPrice, quotePriceFromForm, quotePriceLabel } from "@/lib/quote-price";
 import { categoryLabel } from "@/lib/categories";
-import { ctaCopy, formatMoney, pickupDetail, videoEmbed } from "@/lib/format";
+import { ctaCopy, pickupDetail, videoEmbed } from "@/lib/format";
 import { normalizeQuoteForm } from "@/lib/quote-form";
 import type { Cta } from "@/lib/types";
 import { buttonClass } from "@/components/ui";
@@ -43,13 +43,22 @@ function previewPrice(cta: Cta, formData: FormData): { label: string; original: 
   if (!/^\d+(\.\d{1,2})?$/.test(price)) return { label: cta === "buy" || cta === "file" ? "Add a price" : "Pricing on request", original: null };
   const regular = Math.round(Number(price) * 100);
   const saleRaw = text(formData, "salePrice");
-  if (/^\d+(\.\d{1,2})?$/.test(saleRaw)) {
-    const sale = Math.round(Number(saleRaw) * 100);
-    if (sale >= 50 && sale < regular) {
-      return { label: formatMoney(sale, saleCurrency({ cta, location: text(formData, "location") })), original: formatMoney(regular, saleCurrency({ cta, location: text(formData, "location") })) };
+  const sale = /^\d+(\.\d{1,2})?$/.test(saleRaw) ? Math.round(Number(saleRaw) * 100) : null;
+  const currency = saleCurrency({ cta, location: text(formData, "location") });
+  let variants: { priceCents: number; available?: boolean }[] = [];
+  try {
+    const parsed = JSON.parse(text(formData, "variantsJson") || "[]") as unknown;
+    if (Array.isArray(parsed)) {
+      variants = parsed
+        .filter((item): item is { priceCents: number; available?: boolean } =>
+          Boolean(item) && typeof item === "object" && Number.isInteger((item as { priceCents?: unknown }).priceCents))
+        .map((item) => ({ priceCents: item.priceCents, available: item.available !== false }));
     }
-  }
-  return { label: formatMoney(regular, saleCurrency({ cta, location: text(formData, "location") })), original: null };
+  } catch { variants = []; }
+  const base = { cta, priceCents: regular, currency, variants };
+  const label = listingPrice({ ...base, salePriceCents: sale });
+  const original = sale != null && sale >= 50 && sale < regular ? listingPrice({ ...base, salePriceCents: null }) : null;
+  return { label, original: original && original !== label ? original : null };
 }
 
 export function readPagePreview(formData: FormData, images: string[], cta: Cta, sellerName: string): PagePreviewDraft {
