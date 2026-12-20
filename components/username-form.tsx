@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { updateAccountUsername } from "@/lib/actions";
 import { buttonClass, inputClass } from "@/components/ui";
 import type { FormState } from "@/lib/types";
@@ -25,7 +26,7 @@ export function UsernameForm({ username, next, changeLabel = false }: { username
       <button type="button" onClick={() => setOpen(true)} className={changeLabel ? "text-sm font-medium text-forest hover:underline" : "rounded-md text-xl font-semibold hover:text-ink"}>
         {changeLabel ? "Change" : username}
       </button>
-      {open ? (
+      {open ? createPortal(
         <div
           className="fixed inset-0 z-50 grid place-items-center bg-ink/40 px-5"
           onClick={() => { if (!pending) setOpen(false); }}
@@ -56,7 +57,8 @@ export function UsernameForm({ username, next, changeLabel = false }: { username
               {pending ? "Saving…" : "Save"}
             </button>
           </form>
-        </div>
+        </div>,
+        document.body,
       ) : null}
     </>
   );
