@@ -98,9 +98,10 @@ export function HubSettingsForm({
     () =>
       JSON.stringify(hub) !== JSON.stringify(initial) ||
       name.trim() !== displayName ||
+      usernameFromShopName(name.trim()) !== username ||
       bioText.trim() !== bio ||
       Boolean(avatarPreview),
-    [hub, initial, name, displayName, bioText, bio, avatarPreview],
+    [hub, initial, name, displayName, bioText, bio, avatarPreview, username],
   );
 
   useEffect(() => {
