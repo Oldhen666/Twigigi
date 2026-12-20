@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { updateTag } from "next/cache";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import bcrypt from "bcryptjs";
 import { DatabaseSync } from "node:sqlite";
@@ -110,7 +111,13 @@ function openDatabase() {
   // TWIGIGI_DATA_DIR must point OUTSIDE the deployed app tree in production
   // (e.g. Cloudways private_html): deploys replace the app directory, and a
   // database inside it is wiped on every deploy.
-  const directory = process.env.TWIGIGI_DATA_DIR || path.join(process.cwd(), "data");
+  // During `next build` page-data collection the real data directory may be
+  // outside the build workspace and unwritable; use a throwaway temp dir so
+  // the build never touches (or depends on) the production database.
+  const isBuild = process.env.NEXT_PHASE === "phase-production-build";
+  const directory = isBuild
+    ? path.join(os.tmpdir(), "twigigi-build-data")
+    : process.env.TWIGIGI_DATA_DIR || path.join(process.cwd(), "data");
   fs.mkdirSync(directory, { recursive: true });
   console.log("[twigigi-db] directory:", directory, "cwd:", process.cwd(), "env set:", Boolean(process.env.TWIGIGI_DATA_DIR));
   const db = new DatabaseSync(path.join(directory, "twigigi.db"));
