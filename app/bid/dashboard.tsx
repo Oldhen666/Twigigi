@@ -46,7 +46,7 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
   const [type, setType] = useState<string[]>([]);
   const [source, setSource] = useState<string[]>([]);
   const [verdict, setVerdict] = useState("all");
-  const [sort, setSort] = useState("closing");
+  const [sort, setSort] = useState("closing"); const [asc, setAsc] = useState(true);
   const [shown, setShown] = useState(50);
   const [sel, setSel] = useState<BidOpportunity | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -78,8 +78,9 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
     if (sort === "closing") out.sort((a, b) => a.closing.localeCompare(b.closing));
     else if (sort === "newest") out.sort((a, b) => b.posted.localeCompare(a.posted));
     else out.sort((a, b) => b.score - a.score || a.closing.localeCompare(b.closing));
+    if (!asc) out.reverse();
     return out;
-  }, [items, q, type, source, verdict, sort, marks]);
+  }, [items, q, type, source, verdict, sort, asc, marks]);
   useEffect(() => {
     if (lang !== "zh") return;
     const need = filtered.slice(0, shown).map((i) => i.title).filter((x) => !zh[x]);
@@ -155,6 +156,7 @@ export default function Dashboard({ items, status }: { items: BidOpportunity[]; 
               <option value="newest">{t.sort}: {t.newest}</option>
               <option value="score">{t.sort}: {t.score}</option>
             </select>
+            <button onClick={() => setAsc(!asc)} className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm font-semibold">{asc ? "↑ 升序" : "↓ 降序"}</button>
           </div>
           <p className="mt-2 text-xs text-slate-500">{status}</p>
         </div>
