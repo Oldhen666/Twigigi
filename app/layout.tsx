@@ -20,6 +20,7 @@ export const metadata: Metadata = {
   description:
     "A shareable Twig for people and small local businesses. Create it in minutes, post it anywhere, and take orders, quotes, or messages.",
   applicationName: "Twigigi",
+  icons: { icon: "/icon.png", shortcut: "/icon.png", apple: "/icon.png" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
