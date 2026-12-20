@@ -17,7 +17,7 @@ async function SettingsScreen({ searchParams }: { searchParams: Promise<Record<s
       image: product.images[0] ?? "",
     }));
   return (
-    <main className="mx-auto w-full max-w-[1360px] px-5 pb-16">
+    <main className="mx-auto w-full max-w-[64rem] px-5 pb-16">
       <h1 className="mt-6 font-serif text-3xl">Settings</h1>
       <p className="mt-1 text-sm text-muted">Manage your shop page, appearance, links, and business settings.</p>
       <div className="mt-6">

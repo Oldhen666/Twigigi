@@ -199,7 +199,7 @@ export function HubSettingsForm({
         </p>
       ) : null}
 
-      <div className={`grid gap-6 md:grid-cols-[210px_minmax(0,1fr)] ${showSidePreview ? "lg:grid-cols-[210px_minmax(0,1fr)_300px]" : ""}`}>
+      <div className={`grid gap-5 md:grid-cols-[210px_minmax(0,1fr)] ${showSidePreview ? "lg:grid-cols-[210px_minmax(0,1fr)_280px]" : ""}`}>
         <nav aria-label="Settings" className="md:sticky md:top-6 md:self-start">
           <div className="-mx-5 flex gap-1 overflow-x-auto px-5 pb-1 md:mx-0 md:flex-col md:overflow-visible md:px-0">
             <p className="hidden px-3 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted md:block">Shop settings</p>
