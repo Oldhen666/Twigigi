@@ -14,7 +14,6 @@ import { SellerStore, type ShopListing, type ShopReview } from "@/components/sel
 import { Stars } from "@/components/stars";
 import { listingStillPaid } from "@/lib/billing";
 import { getCurrentUser, getImpersonation } from "@/lib/auth";
-import { UsernameForm } from "@/components/username-form";
 import { ProfileEditToggle } from "@/components/profile-edit-toggle";
 import { filterLiveTwigs, getPublicSeller, staticProductParams } from "@/lib/catalog";
 import { sellerPath } from "@/lib/seller-route";
@@ -171,7 +170,7 @@ async function SellerPage({
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex items-start justify-between gap-3">
-              {owner && account ? <UsernameForm username={account.username} next={pagePath} /> : <h1 className="text-xl font-semibold">{seller.username}</h1>}
+              <h1 className="text-xl font-semibold">{seller.displayName}</h1>
               {owner ? <ProfileEditToggle /> : account ? (
                 <form action={toggleFollowSeller}>
                   <input type="hidden" name="seller" value={seller.username} />

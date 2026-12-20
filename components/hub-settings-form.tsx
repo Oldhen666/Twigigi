@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { saveHub, updateAccountDisplayName, updateSellerBio } from "@/lib/actions";
+import { saveHub, updateAccountDisplayName, updateAccountUsername, updateSellerBio } from "@/lib/actions";
 import {
   HUB_BACKGROUNDS,
   hubButtonClass,
@@ -14,7 +14,7 @@ import {
 } from "@/lib/hub";
 import { CopyText } from "@/components/copy-text";
 import { FileInput } from "@/components/file-input";
-import { UsernameForm } from "@/components/username-form";
+import { usernameFromShopName } from "@/lib/format";
 
 export type SettingsListing = { title: string; priceLabel: string; image: string };
 
@@ -128,6 +128,15 @@ export function HubSettingsForm({
         fd.set("next", "/dashboard/settings");
         const result = await updateAccountDisplayName({}, fd);
         if (result.fieldErrors?.displayName) throw new Error("Shop name needs 2–60 characters.");
+        const derived = usernameFromShopName(name.trim());
+        if (derived !== username) {
+          const ufd = new FormData();
+          ufd.set("username", derived);
+          ufd.set("next", "/dashboard/settings");
+          const uresult = await updateAccountUsername({}, ufd);
+          const uerr = uresult.fieldErrors?.displayName ?? uresult.fieldErrors?.username ?? uresult.error;
+          if (uerr) throw new Error(uerr);
+        }
       }
       if (bioText.trim() !== bio) {
         const fd = new FormData();
@@ -181,8 +190,8 @@ export function HubSettingsForm({
           ))}
         </span>
       </div>
-      <Preview hub={hub} name={name} username={username} bio={bioText} avatarSrc={avatarSrc} listings={listings} narrow={previewMode === "mobile"} />
-      <p className="mt-2 text-center text-xs text-muted">twigigi.com/{username}</p>
+      <Preview hub={hub} name={name} username={usernameFromShopName(name) || username} bio={bioText} avatarSrc={avatarSrc} listings={listings} narrow={previewMode === "mobile"} />
+      <p className="mt-2 text-center text-xs text-muted">twigigi.com/{usernameFromShopName(name) || username}</p>
     </div>
   );
 
@@ -283,11 +292,11 @@ export function HubSettingsForm({
                 <span className={label}>Public shop URL</span>
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="text-sm text-muted">twigigi.com/{username}</span>
-                  <UsernameForm username={username} next="/dashboard/settings" changeLabel />
                   <CopyText value={`/${username}`} label="Copy link" className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-line bg-white px-3 text-sm font-medium text-forest transition hover:border-forest" />
                   <Link href={`/${username}`} onClick={leaveGuard} className="text-sm font-medium text-forest hover:underline">View page</Link>
                   <Link href={`/${username}?lang=es`} onClick={leaveGuard} className="text-sm font-medium text-forest hover:underline">ES version</Link>
                 </div>
+                <span className={hint}>Your link updates with your shop name.</span>
               </section>
             </div>
           ) : null}

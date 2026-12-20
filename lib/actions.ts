@@ -201,6 +201,7 @@ import {
   safeNext,
   slugify,
   SRC_COOKIE,
+  usernameFromShopName,
 } from "@/lib/format";
 import type { Cta, FormState, Fulfillment, OrderStatus, ProductInput } from "@/lib/types";
 import { COPYRIGHT_POLICY_VERSION, IP_POLICY_VERSION, LISTING_REPORT_REASONS, PRIVACY_VERSION, REPORT_STATUSES, RIGHT_TYPES, TERMS_VERSION } from "@/lib/legal";
@@ -286,7 +287,7 @@ async function startSession(userId: string): Promise<string | null> {
 function readSignup(formData: FormData) {
   const parsed = signupSchema.safeParse({
     displayName: text(formData, "displayName"),
-    username: text(formData, "username"),
+    username: usernameFromShopName(text(formData, "displayName")),
     email: text(formData, "email"),
     password: text(formData, "password"),
   });
@@ -302,13 +303,13 @@ async function createSellerAccount(formData: FormData): Promise<OpenedAccount> {
   const parsed = readSignup(formData);
   if (!parsed.data) return { fieldErrors: parsed.fieldErrors };
   if (RESERVED_USERNAMES.has(parsed.data.username)) {
-    return { fieldErrors: { username: "That username is reserved." } };
+    return { fieldErrors: { displayName: "That shop name can't be used. Try another name." } };
   }
   if (isPrivateUsername(parsed.data.username)) {
-    return { fieldErrors: { username: "That username is reserved." } };
+    return { fieldErrors: { displayName: "That shop name can't be used. Try another name." } };
   }
   if (findUserByUsername(parsed.data.username)) {
-    return { fieldErrors: { username: "That username is taken." } };
+    return { fieldErrors: { displayName: "That shop name is taken. Try another name." } };
   }
   const id = newId("usr");
   try {
@@ -323,7 +324,7 @@ async function createSellerAccount(formData: FormData): Promise<OpenedAccount> {
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (message.includes("users.email")) return { fieldErrors: { email: "An account with that email already exists." } };
-    if (message.includes("users.username")) return { fieldErrors: { username: "That username is taken." } };
+    if (message.includes("users.username")) return { fieldErrors: { displayName: "That shop name is taken. Try another name." } };
     return { error: "Could not create the account." };
   }
   claimBuyerOrders(id, parsed.data.email);
@@ -338,10 +339,10 @@ async function createAccount(formData: FormData): Promise<OpenedAccount> {
   const parsed = readSignup(formData);
   if (!parsed.data) return { fieldErrors: parsed.fieldErrors };
   if (RESERVED_USERNAMES.has(parsed.data.username) || isPrivateUsername(parsed.data.username)) {
-    return { fieldErrors: { username: "That username is reserved." } };
+    return { fieldErrors: { displayName: "That shop name can't be used. Try another name." } };
   }
   if (findUserByUsername(parsed.data.username)) {
-    return { fieldErrors: { username: "That username is taken." } };
+    return { fieldErrors: { displayName: "That shop name is taken. Try another name." } };
   }
   const id = newId("usr");
   try {
@@ -356,7 +357,7 @@ async function createAccount(formData: FormData): Promise<OpenedAccount> {
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (message.includes("users.email")) return { fieldErrors: { email: "An account with that email already exists." } };
-    if (message.includes("users.username")) return { fieldErrors: { username: "That username is taken." } };
+    if (message.includes("users.username")) return { fieldErrors: { displayName: "That shop name is taken. Try another name." } };
     return { error: "Could not create the account." };
   }
   claimBuyerOrders(id, parsed.data.email);
@@ -375,14 +376,14 @@ function claimPublicUsername(userId: string, raw: string): FormState {
   const parsed = signupSchema.shape.username.safeParse(raw);
   if (!parsed.success) return { fieldErrors: { username: "Use 3–30 letters, numbers, hyphens, or underscores." } };
   if (RESERVED_USERNAMES.has(parsed.data) || isPrivateUsername(parsed.data)) {
-    return { fieldErrors: { username: "That username is reserved." } };
+    return { fieldErrors: { displayName: "That shop name can't be used. Try another name." } };
   }
   const taken = findUserByUsername(parsed.data);
-  if (taken && taken !== userId) return { fieldErrors: { username: "That username is taken." } };
+  if (taken && taken !== userId) return { fieldErrors: { displayName: "That shop name is taken. Try another name." } };
   try {
     updateUsername(userId, parsed.data);
   } catch {
-    return { fieldErrors: { username: "That username is taken." } };
+    return { fieldErrors: { displayName: "That shop name is taken. Try another name." } };
   }
   return {};
 }

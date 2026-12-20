@@ -243,6 +243,19 @@ export function slugify(input: string) {
   return slug || "item";
 }
 
+// Shop name is the single source of truth; the public link (username) is
+// derived from it: lowercase, invalid runs become underscores, trimmed, max 30.
+export function usernameFromShopName(input: string) {
+  return input
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^[_-]+|[_-]+$/g, "")
+    .slice(0, 30)
+    .replace(/[_-]+$/g, "");
+}
+
 export function normalizeSrc(input: string | null | undefined) {
   if (!input) return "";
   const value = input.toLowerCase().trim();

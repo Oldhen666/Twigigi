@@ -6,7 +6,7 @@ import { PasswordInput } from "@/components/password-input";
 import { buttonClass, ghostClass, inputClass, labelClass } from "@/components/ui";
 import type { FormState } from "@/lib/types";
 
-const ACCOUNT_INPUTS = ["displayName", "username", "email", "password", "passwordConfirm"] as const;
+const ACCOUNT_INPUTS = ["displayName", "email", "password", "passwordConfirm"] as const;
 
 export function PublishAccount({
   open,
@@ -25,7 +25,6 @@ export function PublishAccount({
   const box = useRef<HTMLDivElement>(null);
   const values = useRef<Record<(typeof ACCOUNT_INPUTS)[number], string>>({
     displayName: "",
-    username: "",
     email: "",
     password: "",
     passwordConfirm: "",
@@ -79,11 +78,8 @@ export function PublishAccount({
           {mode === "register" ? (
             <>
               <Field label="Your name" error={accountError?.displayName}>
-                <input name="displayName" autoComplete="name" defaultValue={values.current.displayName} onInput={remember} className={inputClass} />
-              </Field>
-              <Field label="Username" error={accountError?.username}>
-                <input name="username" autoCapitalize="none" autoCorrect="off" placeholder="ava" defaultValue={values.current.username} onInput={remember} className={inputClass} />
-                <span className="mt-1 block text-xs text-muted">Shown on your page. The link uses a permanent ID.</span>
+                <input name="displayName" autoComplete="name" placeholder="Ava's Balloons" defaultValue={values.current.displayName} onInput={remember} className={inputClass} />
+                <span className="mt-1 block text-xs text-muted">Shown on your page. Your link is made from this name.</span>
               </Field>
             </>
           ) : null}

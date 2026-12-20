@@ -6,8 +6,6 @@ import { BuyerFollowing } from "@/components/buyer-following";
 import { BuyerOrders } from "@/components/buyer-orders";
 import { BuyerSaved } from "@/components/buyer-saved";
 import { BuyerSection } from "@/components/buyer-section";
-import { DisplayNameForm } from "@/components/display-name-form";
-import { UsernameForm } from "@/components/username-form";
 import { requireUser } from "@/lib/auth";
 import { claimBuyerOrders, getInteraction, listBrowseHistory, listBuyerInteractions, listBuyerOrders, listBuyerQuotes, listFavorites, listFollowing, listUserReviews, openInteraction } from "@/lib/db";
 import { formatDate, formatMoney, orderHeading } from "@/lib/format";
@@ -41,10 +39,8 @@ async function OrdersScreen({ section }: { section: BuyerSectionId }) {
             <PersonIcon />
           </span>
           <div className="min-w-0">
-            <DisplayNameForm name={user.displayName} next={pagePath} />
-            <p className="mt-1 text-sm text-muted">
-              <UsernameForm username={user.username} next={pagePath} />
-            </p>
+            <p className="text-xl font-semibold">{user.displayName}</p>
+            <p className="mt-1 text-sm text-muted">twigigi.com/{user.username}</p>
             <p className="mt-1 text-sm text-muted">Logged in as {user.email}</p>
           </div>
         </div>

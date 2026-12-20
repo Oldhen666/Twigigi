@@ -114,7 +114,7 @@ export function LoginForm({ nextPath }: { nextPath: string }) {
 
 export function SignupForm({ cta, email = "", nextPath = "" }: { cta?: string; email?: string; nextPath?: string }) {
   const [state, action, pending] = useActionState(signUp, {} as FormState);
-  const formRef = useKeepValidFields(["displayName", "username", "email", "password", "passwordConfirm"], state.fieldErrors);
+  const formRef = useKeepValidFields(["displayName", "email", "password", "passwordConfirm"], state.fieldErrors);
   useContinue(state.next);
   return (
     <form ref={formRef} action={action} noValidate className="space-y-4">
@@ -123,14 +123,9 @@ export function SignupForm({ cta, email = "", nextPath = "" }: { cta?: string; e
       {state.error ? <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-danger">{state.error}</p> : null}
       <label className="block">
         <span className={labelClass}>Your name</span>
-        <input name="displayName" autoComplete="name" className={inputClass} />
+        <input name="displayName" autoComplete="name" placeholder="Ava's Balloons" className={inputClass} />
+        <span className="mt-1 block text-xs text-muted">Shown on your page. Your link is made from this name.</span>
         <ErrorText message={state.fieldErrors?.displayName} />
-      </label>
-      <label className="block">
-        <span className={labelClass}>Username</span>
-        <input name="username" autoCapitalize="none" autoCorrect="off" placeholder="ava" className={inputClass} />
-        <span className="mt-1 block text-xs text-muted">Shown on your page. The link uses a permanent ID.</span>
-        <ErrorText message={state.fieldErrors?.username} />
       </label>
       <label className="block">
         <span className={labelClass}>Email</span>
