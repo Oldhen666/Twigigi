@@ -1,40 +1,35 @@
-import Link from "next/link";
 import { Suspense } from "react";
 import { HubSettingsForm } from "@/components/hub-settings-form";
 import { requireSeller } from "@/lib/auth";
+import { sellerProducts } from "@/lib/db";
+import { isTwigLive } from "@/lib/format";
+import { listingPrice } from "@/lib/quote-price";
 
 async function SettingsScreen({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireSeller();
   const query = await searchParams;
+  const listings = sellerProducts(user.id)
+    .filter((product) => isTwigLive(product))
+    .slice(0, 6)
+    .map((product) => ({
+      title: product.title,
+      priceLabel: listingPrice(product),
+      image: product.images[0] ?? "",
+    }));
   return (
-    <main className="page-frame pb-16">
-      <h1 className="mt-6 font-serif text-4xl">Settings</h1>
-      {query.saved === "hub" ? <p className="mt-3 rounded-2xl bg-moss px-4 py-3 text-sm text-forest" role="status">Link page saved.</p> : null}
-      {query.error === "avatar" ? <p className="mt-3 rounded-2xl bg-red-50 px-4 py-3 text-sm text-danger" role="alert">That logo image could not be saved. Use a JPG, PNG, or WebP under 5 MB.</p> : null}
-      <p className="mt-2 text-sm text-muted">
-        Your page:{" "}
-        <Link href={`/${user.username}`} className="font-medium text-forest underline-offset-2 hover:underline">twigigi.com/{user.username}</Link>
-        {" · "}
-        <Link href={`/${user.username}?lang=es`} className="font-medium text-forest underline-offset-2 hover:underline">ES version</Link>
-        {" · "}
-        <Link href={`/${user.username}/feedback`} className="font-medium text-forest underline-offset-2 hover:underline">Feedback link</Link>
-      </p>
-      <div className="mt-6 max-w-2xl">
-        <HubSettingsForm initial={user.hub} bio={user.bio} />
-      </div>
-      <div className="mt-8 max-w-xl space-y-3 text-sm">
-        <Link href="/dashboard/feedback" className="block rounded-3xl border border-line bg-card px-4 py-4">
-          <span className="font-medium">Client feedback</span>
-          <span className="mt-1 block text-muted">Ratings, comments, photos, and email signups from your feedback link.</span>
-        </Link>
-        <Link href="/dashboard/payments?tab=receipts" className="block rounded-3xl border border-line bg-card px-4 py-4">
-          <span className="font-medium">Pay Twigigi</span>
-          <span className="mt-1 block text-muted">Saved card, renewal, unpaid balance, and bills.</span>
-        </Link>
-        <Link href="/dashboard/help" className="block rounded-3xl border border-line bg-card px-4 py-4">
-          <span className="font-medium">Help</span>
-          <span className="mt-1 block text-muted">How orders and payments work.</span>
-        </Link>
+    <main className="mx-auto w-full max-w-[1360px] px-5 pb-16">
+      <h1 className="mt-6 font-serif text-3xl">Settings</h1>
+      <p className="mt-1 text-sm text-muted">Manage your shop page, appearance, links, and business settings.</p>
+      <div className="mt-6">
+        <HubSettingsForm
+          initial={user.hub}
+          bio={user.bio}
+          displayName={user.displayName}
+          username={user.username}
+          listings={listings}
+          saved={query.saved === "hub"}
+          error={query.error === "avatar"}
+        />
       </div>
     </main>
   );
