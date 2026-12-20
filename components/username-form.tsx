@@ -5,7 +5,7 @@ import { updateAccountUsername } from "@/lib/actions";
 import { buttonClass, inputClass } from "@/components/ui";
 import type { FormState } from "@/lib/types";
 
-export function UsernameForm({ username, next }: { username: string; next: string }) {
+export function UsernameForm({ username, next, changeLabel = false }: { username: string; next: string; changeLabel?: boolean }) {
   const [state, action, pending] = useActionState(updateAccountUsername, {} as FormState);
   const [open, setOpen] = useState(false);
   const error = state.fieldErrors?.username ?? state.error;
@@ -22,8 +22,8 @@ export function UsernameForm({ username, next }: { username: string; next: strin
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="rounded-md text-xl font-semibold hover:text-ink">
-        {username}
+      <button type="button" onClick={() => setOpen(true)} className={changeLabel ? "text-sm font-medium text-forest hover:underline" : "rounded-md text-xl font-semibold hover:text-ink"}>
+        {changeLabel ? "Change" : username}
       </button>
       {open ? (
         <div

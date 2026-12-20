@@ -14,6 +14,7 @@ import {
 } from "@/lib/hub";
 import { CopyText } from "@/components/copy-text";
 import { FileInput } from "@/components/file-input";
+import { UsernameForm } from "@/components/username-form";
 
 export type SettingsListing = { title: string; priceLabel: string; image: string };
 
@@ -282,6 +283,7 @@ export function HubSettingsForm({
                 <span className={label}>Public shop URL</span>
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="text-sm text-muted">twigigi.com/{username}</span>
+                  <UsernameForm username={username} next="/dashboard/settings" changeLabel />
                   <CopyText value={`/${username}`} label="Copy link" className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-line bg-white px-3 text-sm font-medium text-forest transition hover:border-forest" />
                   <Link href={`/${username}`} onClick={leaveGuard} className="text-sm font-medium text-forest hover:underline">View page</Link>
                   <Link href={`/${username}?lang=es`} onClick={leaveGuard} className="text-sm font-medium text-forest hover:underline">ES version</Link>
