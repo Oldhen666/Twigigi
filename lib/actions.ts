@@ -185,7 +185,7 @@ import {
   updateQuoteStatus,
   saveQuoteOffer,
 } from "@/lib/db";
-import { formatPickupChoice, pickupChoiceProblem, readPaymentBufferHours, readPickupLeadHours } from "@/lib/pickup";
+import { formatPickupChoice, paymentDeadline, pickupChoiceProblem, readPaymentBufferHours, readPickupLeadHours } from "@/lib/pickup";
 import {
   appUrl,
   formatMoney,
@@ -1573,6 +1573,36 @@ const personSchema = {
   phone: z.string().trim().min(7, "Enter a phone number.").max(30),
 };
 
+
+// Payment deadline lines for order emails. Cash is paid at pickup and a
+// zero buffer means no deadline, so both produce no line. Multi-product
+// orders use the largest buffer, same as the order page.
+function paymentDeadlineLabel(pickupWindow: string, bufferHours: number, payment: string) {
+  if (!pickupWindow || isCashMethod(payment)) return "";
+  return paymentDeadline(pickupWindow, bufferHours)?.label ?? "";
+}
+
+function buyerPickupLines(pickupWindow: string, bufferHours: number, payment: string): Array<string | null> {
+  if (!pickupWindow) return [];
+  const deadline = paymentDeadlineLabel(pickupWindow, bufferHours, payment);
+  return [
+    `Pickup time: ${formatPickupChoice(pickupWindow)}`,
+    deadline
+      ? `Please send payment by ${deadline}. Please don't come for pickup until the seller confirms your payment and pickup time.`
+      : null,
+  ];
+}
+
+function sellerDeadlineLine(pickupWindow: string, bufferHours: number, payment: string) {
+  const deadline = paymentDeadlineLabel(pickupWindow, bufferHours, payment);
+  return deadline ? `Payment deadline: ${deadline}` : null;
+}
+
+function orderBufferHours(order: { productId: string; lines: Array<{ productId: string }> }) {
+  const ids = [...new Set((order.lines.length > 0 ? order.lines.map((line) => line.productId) : [order.productId]).filter(Boolean))];
+  return ids.reduce((max, productId) => Math.max(max, getProductById(productId)?.paymentBufferHours ?? 0), 0);
+}
+
 function chosenOrderDetails(formData: FormData, fulfillment: string, methods: string[], schedules: string[], askPayment = true, leadHours = 0):
   { ok: false; fieldErrors: Record<string, string> } | { ok: true; payment: string; pickupWindow: string } {
   const payment = text(formData, "paymentMethod");
@@ -1774,6 +1804,7 @@ export async function placeOrder(_prev: FormState, formData: FormData): Promise<
       digital ? "Delivery: emailed automatically after PayPal or Stripe confirms the payment" : `Fulfillment: ${parsed.data.fulfillment}`,
       parsed.data.fulfillment === "pickup" && product.pickupNote.trim() ? `Pickup location: ${product.pickupNote.trim()}` : null,
       choice.pickupWindow ? `Pickup time: ${formatPickupChoice(choice.pickupWindow)}` : null,
+      parsed.data.fulfillment === "pickup" ? sellerDeadlineLine(choice.pickupWindow, product.paymentBufferHours, choice.payment) : null,
       !digital && parsed.data.fulfillment !== "pickup" && parsed.data.address ? `Address: ${parsed.data.address}` : null,
       instructions.note ? `Delivery instructions: ${instructions.note}` : null,
       choice.payment ? `Payment: ${methodLabel(choice.payment)}` : null,
@@ -1795,6 +1826,7 @@ export async function placeOrder(_prev: FormState, formData: FormData): Promise<
     if (placed) {
       await notifyBuyer(placed, `Order placed: ${placed.productTitle}`, [
         `Order ${placed.publicRef || placed.productTitle} is placed.`,
+        ...(parsed.data.fulfillment === "pickup" ? buyerPickupLines(choice.pickupWindow, product.paymentBufferHours, choice.payment) : []),
         isCashMethod(choice.payment)
           ? "Pay the seller in cash when you pick it up. It stays unpaid until the seller confirms the cash."
           : "Pay the seller directly from the order page. Twigigi does not hold or guarantee the payment. Sending money before you receive the item is risky if you do not know the seller.",
@@ -2194,6 +2226,9 @@ export async function placeCartOrder(_prev: FormState, formData: FormData): Prom
       `Fulfillment: ${fulfillment}`,
       pickupLocation ? `Pickup location: ${pickupLocation}` : null,
       choice.pickupWindow ? `Pickup time: ${formatPickupChoice(choice.pickupWindow)}` : null,
+      fulfillment === "pickup"
+        ? sellerDeadlineLine(choice.pickupWindow, prepared.reduce((max, line) => Math.max(max, line.product.paymentBufferHours), 0), choice.payment)
+        : null,
       fulfillment !== "pickup" && parsed.data.address ? `Address: ${parsed.data.address}` : null,
       instructions.note ? `Delivery instructions: ${instructions.note}` : null,
       sellerNote.note ? `Note to seller: ${sellerNote.note}` : null,
@@ -2215,6 +2250,9 @@ export async function placeCartOrder(_prev: FormState, formData: FormData): Prom
   if (placed) {
     await notifyBuyer(placed, `Order placed: ${placed.productTitle}`, [
       `Order ${placed.publicRef || placed.productTitle} is placed.`,
+      ...(fulfillment === "pickup"
+        ? buyerPickupLines(choice.pickupWindow, prepared.reduce((max, line) => Math.max(max, line.product.paymentBufferHours), 0), choice.payment)
+        : []),
       isCashMethod(choice.payment)
         ? "Pay the seller in cash when you pick it up. It stays unpaid until the seller confirms the cash."
         : "Pay the seller directly from the order page. Twigigi does not hold or guarantee the payment. Sending money before you receive the item is risky if you do not know the seller.",
@@ -2662,6 +2700,7 @@ export async function confirmBuyerPickup(_prev: FormState, formData: FormData): 
         text: [
           `${next.buyerName} confirmed the pickup time and location for order ${next.publicRef}.`,
           when ? `Pickup time: ${when}` : "",
+          sellerDeadlineLine(next.pickupWindow, orderBufferHours(next), next.buyerPayment) ?? "",
           next.pickupPlace ? `Pickup location: ${next.pickupPlace}` : "",
           note ? `Note: ${note}` : "",
           "You can mark it ready for pickup.",
@@ -2761,6 +2800,7 @@ export async function requestAnotherPickup(_prev: FormState, formData: FormData)
         text: [
           `${next.buyerName} asked for another pickup time for order ${next.publicRef}.`,
           `Pickup time: ${formatPickupChoice(next.pickupWindow)}`,
+          sellerDeadlineLine(next.pickupWindow, orderBufferHours(next), next.buyerPayment) ?? "",
           note ? `Note: ${note}` : "",
           "Confirm this time and location, or send other times.",
           "",
@@ -2798,6 +2838,12 @@ export async function confirmPickupTime(_prev: FormState, formData: FormData): P
     `${order.displayName} confirmed the pickup time and location for order ${order.publicRef}.`,
     when ? `Pickup time: ${when}` : "They confirmed the pickup time.",
     order.pickupPlace ? `Pickup location: ${order.pickupPlace}` : "",
+    (() => {
+      const deadline = paymentDeadlineLabel(order.pickupWindow, orderBufferHours(order), order.buyerPayment);
+      return deadline
+        ? `Please send payment by ${deadline}. Please don't come for pickup until the seller confirms your payment and pickup time.`
+        : "";
+    })(),
   ].filter(Boolean));
   return { next: sent ? back : `${back}?mail=0` };
 }
@@ -2841,6 +2887,13 @@ export async function arrangePickupTime(_prev: FormState, formData: FormData): P
       ? `${order.displayName} suggested a new pickup time for order ${order.publicRef}.`
       : `${order.displayName} suggested pickup times for order ${order.publicRef}.`,
     ...when.map((time) => `Pickup time: ${time}`),
+    ...offered.flatMap((time) => {
+      const deadline = paymentDeadlineLabel(time, orderBufferHours(order), order.buyerPayment);
+      if (!deadline) return [];
+      return offered.length > 1
+        ? [`Payment deadline for ${formatPickupChoice(time)}: ${deadline}`]
+        : [`Please send payment by ${deadline}. Please don't come for pickup until the seller confirms your payment and pickup time.`];
+    }),
     note ? `Note: ${note}` : "",
     "Open the order. If none of these times work, choose another time. When you agree, confirm the pickup time and location.",
   ].filter(Boolean));
