@@ -8,13 +8,11 @@ import { Logo } from "@/components/logo";
 import { BackButton } from "@/components/back-button";
 import { CopyText } from "@/components/copy-text";
 import { QuoteProfileBlock } from "@/components/quote-profile";
-import { SellerBio } from "@/components/seller-bio";
 import { SellerListings } from "@/components/seller-listings";
 import { SellerStore, type ShopListing, type ShopReview } from "@/components/seller-store";
 import { Stars } from "@/components/stars";
 import { listingStillPaid } from "@/lib/billing";
 import { getCurrentUser, getImpersonation } from "@/lib/auth";
-import { ProfileEditToggle } from "@/components/profile-edit-toggle";
 import { filterLiveTwigs, getPublicSeller, staticProductParams } from "@/lib/catalog";
 import { sellerPath } from "@/lib/seller-route";
 import { findUserById, findUserByUsername, followerCount, isFollowing, listingLikes, listSellerReviews, sellerBusinessProfiles, sellerProducts, type ReviewRecord } from "@/lib/db";
@@ -166,12 +164,11 @@ async function SellerPage({
         <div className="flex gap-4">
           <span className="flex shrink-0 flex-col items-center gap-1">
             <SellerAvatar name={seller.displayName} username={seller.username} image={profile?.hub.avatarUrl || businesses.find((b) => b.logo)?.logo || ""} accent={profile?.hub.accent ?? ""} size={72} />
-            {owner ? <Link href="/dashboard/settings" data-edit-only className="text-xs font-medium text-forest underline-offset-2 hover:underline">Change photo</Link> : null}
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex items-start justify-between gap-3">
               <h1 className="text-xl font-semibold">{seller.displayName}</h1>
-              {owner ? <ProfileEditToggle /> : account ? (
+              {owner ? <Link href="/dashboard/settings" className="inline-flex h-8 items-center rounded-full border border-line bg-white px-3 text-xs font-medium text-forest hover:border-forest">Edit profile</Link> : account ? (
                 <form action={toggleFollowSeller}>
                   <input type="hidden" name="seller" value={seller.username} />
                   <input type="hidden" name="next" value={pagePath} />
@@ -206,7 +203,6 @@ async function SellerPage({
           {owner ? (
             <>
               <p className="mt-1.5 text-sm leading-6 text-muted">{profile?.bio || "Tell customers what you make, where you are, and how ordering works."}</p>
-              <span data-edit-only><SellerBio bio={profile?.bio ?? ""} next={pagePath} /></span>
             </>
           ) : profile?.bio ? <p className="mt-1.5 text-sm leading-6 text-muted">{profile.bio}</p> : null}
         </div>

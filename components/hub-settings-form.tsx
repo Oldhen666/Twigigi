@@ -105,6 +105,10 @@ export function HubSettingsForm({
   );
 
   useEffect(() => {
+    if (saved) setSaving(false);
+  }, [saved]);
+
+  useEffect(() => {
     if (!toast) return;
     const t = window.setTimeout(() => setToast(false), 3500);
     return () => window.clearTimeout(t);
@@ -129,15 +133,15 @@ export function HubSettingsForm({
         fd.set("next", "/dashboard/settings");
         const result = await updateAccountDisplayName({}, fd);
         if (result.fieldErrors?.displayName) throw new Error("Shop name needs 2–60 characters.");
-        const derived = usernameFromShopName(name.trim());
-        if (derived !== username) {
-          const ufd = new FormData();
-          ufd.set("username", derived);
-          ufd.set("next", "/dashboard/settings");
-          const uresult = await updateAccountUsername({}, ufd);
-          const uerr = uresult.fieldErrors?.displayName ?? uresult.fieldErrors?.username ?? uresult.error;
-          if (uerr) throw new Error(uerr);
-        }
+      }
+      const derived = usernameFromShopName(name.trim());
+      if (derived && derived !== username) {
+        const ufd = new FormData();
+        ufd.set("username", derived);
+        ufd.set("next", "/dashboard/settings");
+        const uresult = await updateAccountUsername({}, ufd);
+        const uerr = uresult.fieldErrors?.displayName ?? uresult.fieldErrors?.username ?? uresult.error;
+        if (uerr) throw new Error(uerr);
       }
       if (bioText.trim() !== bio) {
         const fd = new FormData();
