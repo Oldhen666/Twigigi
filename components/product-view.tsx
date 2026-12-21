@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import QRCode from "qrcode";
 import { getPublicProduct, requireLiveTwig } from "@/lib/catalog";
 import { BalloonFrame, BalloonHero } from "@/components/balloon-demo";
+import { ImageCarousel } from "@/components/image-carousel";
 import { BuyPicker } from "@/components/buy-picker";
 import { AddToCart } from "@/components/add-to-cart";
 import { CopyLink, ShareBar } from "@/components/share-bar";
@@ -113,21 +114,15 @@ export async function ProductView({
           </div>
         </header>
         {balloonDemo ? <BalloonHero /> : product.images.length > 0 ? (
-          <div className="flex snap-x snap-mandatory overflow-x-auto">
-            {product.images.map((src, index) => (
-              <div key={src} className="relative aspect-[4/3] w-full shrink-0 snap-center bg-paper-deep sm:aspect-square">
-                <Image
-                  src={src}
-                  alt={`${product.title}, photo ${index + 1}`}
-                  fill
-                  priority={index === 0}
-                  sizes="440px"
-                  unoptimized={storedUpload(src)}
-                  className="object-cover"
-                />
-              </div>
-            ))}
-          </div>
+          <ImageCarousel
+            nextImage
+            aspectClass="aspect-[4/3] sm:aspect-square"
+            images={product.images.map((src, index) => ({
+              src,
+              alt: `${product.title}, photo ${index + 1}`,
+              unoptimized: storedUpload(src),
+            }))}
+          />
         ) : null}
         <div className="px-5 pt-4">
           <SellerIdentityForProduct product={product} name={listedName} lang={lang} />

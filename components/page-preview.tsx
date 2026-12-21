@@ -6,6 +6,7 @@ import { ctaCopy, pickupDetail, videoEmbed } from "@/lib/format";
 import { normalizeQuoteForm } from "@/lib/quote-form";
 import type { Cta } from "@/lib/types";
 import { buttonClass } from "@/components/ui";
+import { ImageCarousel } from "@/components/image-carousel";
 
 const QUOTE_METHODS = [
   ["pickupEnabled", "Local pickup", "Customer picks it up"],
@@ -108,12 +109,7 @@ export function PagePreview({ draft }: { draft: PagePreviewDraft }) {
       <p className="text-sm text-muted">This is what customers see. Nothing is published yet.</p>
       <article className="mt-4 overflow-hidden rounded-[28px] border border-line bg-card shadow-[0_24px_50px_rgba(28,25,21,0.08)]">
         {draft.images.length > 0 ? (
-          <div className="flex snap-x snap-mandatory overflow-x-auto">
-            {draft.images.map((src) => (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img key={src} src={src} alt="" className="aspect-square w-full shrink-0 snap-center object-cover" />
-            ))}
-          </div>
+          <ImageCarousel images={draft.images.map((src) => ({ src, alt: "" }))} />
         ) : (
           <div className="grid aspect-square place-items-center bg-paper-deep text-sm text-muted">No photo yet</div>
         )}
