@@ -116,6 +116,7 @@ export type ProductInput = {
   pickupNote: string;
   pickupTime: string;
   pickupLeadHours: number;
+  paymentBufferHours: number;
   deliveryEnabled: boolean;
   deliveryRadiusKm: number | null;
   deliveryFeeCents: number | null;

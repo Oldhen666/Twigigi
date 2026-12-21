@@ -22,7 +22,7 @@ import { twigigiFileHeld } from "@/lib/copyright";
 import { formatFeeRate } from "@/lib/digital-plans";
 import { formatDate, formatMoney, orderHeading, pickupTimes } from "@/lib/format";
 import { AnotherPickupTime, PickupAgreementReminder } from "@/components/pickup-arrangement";
-import { formatPickupChoice, formatClockMinutes, listingPickupPlace, parsePickupChoice } from "@/lib/pickup";
+import { formatPickupChoice, formatClockMinutes, listingPickupPlace, parsePickupChoice, paymentDeadline } from "@/lib/pickup";
 import { buyerOrderCopy, buyerPlacement, fulfillmentDone } from "@/lib/order-flow";
 import { buyerPayUrl, digitalPayMethods, isCashMethod, methodLabel, methodsForFulfillment, safeEmail, safePhone } from "@/lib/payments";
 import { confirmStripeSession } from "@/lib/stripe";
@@ -108,6 +108,9 @@ async function OrderView({
   const buyerProducts = scheduleIds.map((productId) => (productId === product?.id ? product : getProductById(productId)));
   const buyerSchedules = buyerProducts.map((item) => item?.pickupTime ?? "");
   const buyerLeadHours = buyerProducts.reduce((max, item) => Math.max(max, item?.pickupLeadHours ?? 0), 0);
+  const bufferHours = buyerProducts.reduce((max, item) => Math.max(max, item?.paymentBufferHours ?? 0), 0);
+  const buffer = order.fulfillment === "pickup" && !isCashMethod(order.buyerPayment) ? paymentDeadline(order.pickupWindow, bufferHours) : null;
+  const paymentBuffer = buffer ? { deadlineLabel: buffer.label, passed: buffer.passed } : null;
   const buyerScheduleLists = buyerSchedules.map((schedule) => pickupTimes(schedule));
   const buyerPickupSummary = buyerScheduleLists.every((list) => list.join("|") === (buyerScheduleLists[0]?.join("|") ?? "")) ? buyerScheduleLists[0] ?? [] : [];
   const currentStep = placement?.steps.find((step) => step.state === "current");
@@ -327,6 +330,7 @@ async function OrderView({
                 variant="sheet"
                 reported={order.paymentStatus === "verifying"}
                 otherPaymentHref={otherPaymentHref}
+                paymentBuffer={paymentBuffer}
               />
             ) : null}
 
@@ -486,6 +490,8 @@ async function OrderView({
             amountCents={order.totalCents || order.amountCents}
             currency={order.currency}
             orderNote={order.publicRef ? `Order ${order.publicRef}` : ""}
+            reported={order.paymentStatus === "verifying"}
+            paymentBuffer={paymentBuffer}
           />
         ) : null}
         {!paid && !canceled && !digital && order.reviewState === "accepted" && product && order.buyerPayment && !showPlaced ? (

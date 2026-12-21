@@ -185,7 +185,7 @@ import {
   updateQuoteStatus,
   saveQuoteOffer,
 } from "@/lib/db";
-import { formatPickupChoice, pickupChoiceProblem, readPickupLeadHours } from "@/lib/pickup";
+import { formatPickupChoice, pickupChoiceProblem, readPaymentBufferHours, readPickupLeadHours } from "@/lib/pickup";
 import {
   appUrl,
   formatMoney,
@@ -789,6 +789,8 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
 
   const lead = readPickupLeadHours(text(formData, "pickupLeadHours"));
   if (lead.error) errors.pickupLeadHours = lead.error;
+  const paymentBuffer = readPaymentBufferHours(text(formData, "paymentBufferHours"));
+  if (paymentBuffer.error) errors.paymentBufferHours = paymentBuffer.error;
 
   if (cta === "quote" && text(formData, "profileSkipped") !== "1") {
     const logo = formData.get("businessLogo");
@@ -902,6 +904,7 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
     pickupNote: text(formData, "pickupNote").trim().slice(0, 400),
     pickupTime: text(formData, "pickupTime").trim().slice(0, 480),
     pickupLeadHours: lead.hours,
+    paymentBufferHours: paymentBuffer.hours,
     deliveryEnabled,
     deliveryRadiusKm: deliveryEnabled && typeof deliveryRadius === "number" ? deliveryRadius : null,
     deliveryFeeCents: deliveryEnabled && typeof deliveryFee === "number" ? deliveryFee : null,

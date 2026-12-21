@@ -227,9 +227,10 @@ export function addCivilDays(civil: { year: number; month: number; day: number }
 }
 
 function addCivilMinutes(civil: CivilTime, minutes: number): CivilTime {
-  const total = civil.minutes + Math.max(0, minutes);
-  const date = addCivilDays(civil, Math.floor(total / (24 * 60)));
-  return { ...date, minutes: total % (24 * 60) };
+  const total = civil.minutes + minutes;
+  const days = Math.floor(total / (24 * 60));
+  const date = addCivilDays(civil, days);
+  return { ...date, minutes: total - days * 24 * 60 };
 }
 
 export function monthCells(year: number, month: number) {
@@ -335,4 +336,38 @@ function to24(value: string) {
   if (suffix === "AM" && hour === 12) hour = 0;
   if (hour > 23) return "";
   return `${String(hour).padStart(2, "0")}:${match[2]}`;
+}
+
+export const MAX_PAYMENT_BUFFER_HOURS = 336;
+
+export function paymentBufferHours(value: unknown) {
+  const hours = Math.floor(Number(value));
+  if (!Number.isFinite(hours) || hours <= 0) return 0;
+  return Math.min(hours, MAX_PAYMENT_BUFFER_HOURS);
+}
+
+export function readPaymentBufferHours(raw: string) {
+  const text = raw.trim();
+  if (!text) return { hours: 0, error: "" };
+  if (!/^\d+$/.test(text)) return { hours: 0, error: "Enter whole hours, or leave it blank." };
+  const hours = Number(text);
+  if (hours > MAX_PAYMENT_BUFFER_HOURS) return { hours: 0, error: `Use ${MAX_PAYMENT_BUFFER_HOURS} hours or less.` };
+  return { hours, error: "" };
+}
+
+export type PaymentDeadline = { deadline: CivilTime; label: string; passed: boolean };
+
+// Buyer must report payment at least `bufferHours` before the pickup time.
+// All times are Edmonton civil time, same as the pickup choice itself.
+export function paymentDeadline(pickupChoice: string, bufferHours: number, now = new Date()): PaymentDeadline | null {
+  const buffer = paymentBufferHours(bufferHours);
+  const pickup = parsePickupChoice(pickupChoice);
+  if (!pickup || buffer <= 0) return null;
+  const deadline = addCivilMinutes(pickup, -buffer * 60);
+  const current = edmontonNow(now);
+  const passed = civilKey(current) > civilKey(deadline)
+    || (civilKey(current) === civilKey(deadline) && current.minutes > deadline.minutes);
+  const date = new Date(Date.UTC(deadline.year, deadline.month - 1, deadline.day));
+  const day = date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+  return { deadline, label: `${day}, ${formatClockMinutes(deadline.minutes)}`, passed };
 }

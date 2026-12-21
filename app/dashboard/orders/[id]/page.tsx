@@ -5,7 +5,7 @@ import { requireSeller } from "@/lib/auth";
 import { getOrder, getProductById } from "@/lib/db";
 import { formatMoney, orderHeading, pickupTimes } from "@/lib/format";
 import { timeZoneForLocation } from "@/lib/places";
-import { formatPickupChoice, listingPickupPlace } from "@/lib/pickup";
+import { formatPickupChoice, listingPickupPlace, paymentDeadline } from "@/lib/pickup";
 import { CopyText } from "@/components/copy-text";
 import { buttonClass } from "@/components/ui";
 import { OrderPaymentFacts } from "@/components/order-payment-facts";
@@ -36,6 +36,8 @@ async function OrderScreen({
   const pickupSchedules = scheduleIds.map((productId) => (productId === product?.id ? product?.pickupTime : getProductById(productId)?.pickupTime) ?? "");
   const pickupLists = pickupSchedules.map((schedule) => pickupTimes(schedule));
   const pickupSummary = pickupLists.every((list) => list.join("|") === (pickupLists[0]?.join("|") ?? "")) ? pickupLists[0] ?? [] : [];
+  const bufferHours = scheduleIds.reduce((max, productId) => Math.max(max, (productId === product?.id ? product : getProductById(productId))?.paymentBufferHours ?? 0), 0);
+  const buffer = order.fulfillment === "pickup" && !isCashMethod(order.buyerPayment) ? paymentDeadline(order.pickupWindow, bufferHours) : null;
   const backTo = orderRollbackTarget(order);
   const cashPickup = isCashMethod(order.buyerPayment) && order.fulfillment === "pickup";
   const fulfillWord = order.fulfillment === "pickup" ? "Local pickup" : order.fulfillment === "delivery" ? "Local delivery" : order.fulfillment === "shipping" ? "Shipping" : "Digital file";
@@ -48,6 +50,7 @@ async function OrderScreen({
     order.buyerNote ? `Note to seller: ${order.buyerNote}` : "",
     order.fulfillment === "pickup" && product?.pickupNote ? `Pickup location: ${product.pickupNote}` : "",
     order.pickupWindow ? `Pickup time: ${formatPickupChoice(order.pickupWindow)}` : "",
+    buffer ? `Payment deadline: ${buffer.label}${buffer.passed ? " (passed)" : ""}` : "",
     ordered,
   ].filter((line) => line.trim());
   return (
@@ -95,6 +98,7 @@ async function OrderScreen({
           {order.buyerNote ? <p className="text-sm text-muted">Note to seller: {order.buyerNote}</p> : null}
           {order.fulfillment === "pickup" && product?.pickupNote ? <p className="text-sm text-muted">Pickup location: {product.pickupNote}</p> : null}
           {order.pickupWindow ? <p className="text-sm text-muted">Pickup time: {formatPickupChoice(order.pickupWindow)}</p> : null}
+          {buffer ? <p className={`text-sm ${buffer.passed && order.paymentStatus !== "verifying" && order.paymentStatus !== "paid" ? "font-medium text-[#8a5a2b]" : "text-muted"}`}>Payment deadline: {buffer.label}{buffer.passed ? " (passed)" : ""} — buyer must send payment by then; confirm payment and pickup time before they come.</p> : null}
         </div>
         <CopyText value={buyerLines.join("\n")} />
       </div>

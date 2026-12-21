@@ -24,6 +24,7 @@ export function BuyerPay({
   variant = "form",
   reported = false,
   otherPaymentHref = "",
+  paymentBuffer = null,
 }: {
   orderId: string;
   methods: string[];
@@ -40,6 +41,7 @@ export function BuyerPay({
   variant?: "form" | "sheet";
   reported?: boolean;
   otherPaymentHref?: string;
+  paymentBuffer?: { deadlineLabel: string; passed: boolean } | null;
 }) {
   const [method, setMethod] = useState(methods[0] ?? "");
   const [confirming, setConfirming] = useState(false);
@@ -90,6 +92,7 @@ export function BuyerPay({
         {method === "paypal" || method === "venmo" ? null : (
           <p className="mt-3 text-sm leading-6 text-muted">Include your order number in the transfer message to help the seller identify your payment.</p>
         )}
+        <PaymentBufferNote buffer={paymentBuffer} reported={reported} />
         {reported ? null : (
           <>
             <button className="mt-4 inline-flex h-12 w-full items-center justify-center rounded-full bg-ink text-base font-medium text-card">
@@ -135,6 +138,7 @@ export function BuyerPay({
         <a href={card} target="_blank" rel="noreferrer" className={`${buttonClass} w-full`}>Pay by card</a>
       ) : null}
       {cash ? <p className="text-sm text-muted">Pay the seller in cash when you pick it up. It stays unpaid until they confirm the cash.</p> : null}
+      {cash ? null : <PaymentBufferNote buffer={paymentBuffer} reported={reported} />}
       {cash ? null : (
         <button type="button" className={`${buttonClass} w-full`} disabled={!method} onClick={() => setConfirming(true)}>
           I've Sent Payment
@@ -239,5 +243,28 @@ function CopyChip({ value }: { value: string }) {
       </svg>
       {copied ? "Copied" : "Copy"}
     </button>
+  );
+}
+
+function PaymentBufferNote({ buffer, reported }: { buffer: { deadlineLabel: string; passed: boolean } | null; reported: boolean }) {
+  if (!buffer) return null;
+  if (reported) {
+    return (
+      <p className="mt-3 rounded-2xl bg-paper px-4 py-3 text-sm leading-6">
+        Waiting for the seller to confirm your payment and pickup time. Please don&apos;t come for pickup until they confirm both.
+      </p>
+    );
+  }
+  if (buffer.passed) {
+    return (
+      <p className="mt-3 rounded-2xl bg-[#f4e7d4] px-4 py-3 text-sm font-medium leading-6 text-[#8a5a2b]" role="alert">
+        The payment deadline ({buffer.deadlineLabel}) has passed. Please contact the seller to arrange a new pickup time, and don&apos;t come for pickup until the seller confirms your payment and pickup time.
+      </p>
+    );
+  }
+  return (
+    <p className="mt-3 rounded-2xl bg-paper px-4 py-3 text-sm leading-6">
+      Send payment by <span className="font-semibold">{buffer.deadlineLabel}</span>. Please don&apos;t come for pickup until the seller confirms your payment and pickup time.
+    </p>
   );
 }

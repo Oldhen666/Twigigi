@@ -20,7 +20,7 @@ import {
 } from "@/lib/ledger";
 import { MARKETPLACE_GMV_SQL, PLATFORM_REVENUE_SQL, SELLER_SALES_SQL, paymentFlowOf } from "@/lib/order-money";
 import { isCashMethod } from "@/lib/payments";
-import { listingPickupPlace, parsePickupChoice, parsePickupMessages, parsePickupOptions, pickupLeadHours } from "@/lib/pickup";
+import { listingPickupPlace, parsePickupChoice, parsePickupMessages, parsePickupOptions, paymentBufferHours, pickupLeadHours } from "@/lib/pickup";
 import { fulfillmentDone, orderCanComplete, paymentNeedsConfirm } from "@/lib/order-flow";
 import { readStoredFileLinks } from "@/lib/files";
 import { parseQuoteForm } from "@/lib/quote-form";
@@ -319,6 +319,7 @@ function ensureColumns(database: DatabaseSync) {
   add("products", "require_phone", "require_phone INTEGER NOT NULL DEFAULT 1");
   add("products", "pickup_time", "pickup_time TEXT NOT NULL DEFAULT ''");
   add("products", "pickup_lead_hours", "pickup_lead_hours INTEGER NOT NULL DEFAULT 0");
+  add("products", "payment_buffer_hours", "payment_buffer_hours INTEGER NOT NULL DEFAULT 0");
   add("products", "onsite_enabled", "onsite_enabled INTEGER NOT NULL DEFAULT 0");
   add("products", "remote_enabled", "remote_enabled INTEGER NOT NULL DEFAULT 0");
   add("products", "at_location_enabled", "at_location_enabled INTEGER NOT NULL DEFAULT 0");
@@ -1108,6 +1109,7 @@ function mapProduct(row: Row): Product {
     pickupNote: str(row.pickup_note),
     pickupTime: str(row.pickup_time),
     pickupLeadHours: pickupLeadHours(row.pickup_lead_hours),
+    paymentBufferHours: paymentBufferHours(row.payment_buffer_hours),
     deliveryEnabled: num(row.delivery_enabled) === 1,
     deliveryRadiusKm: nullableNum(row.delivery_radius_km),
     deliveryFeeCents: nullableNum(row.delivery_fee_cents),
@@ -2321,6 +2323,7 @@ export function insertProduct(id: string, userId: string, input: ProductInput) {
   }
   writeQuotePrice(id, null, input);
   writePickupLead(id, null, input.pickupLeadHours);
+  writePaymentBuffer(id, null, input.paymentBufferHours);
   writeAddonsI18n(id, null, input);
 }
 
@@ -2412,6 +2415,7 @@ export function updateProduct(id: string, userId: string, input: ProductInput) {
     );
     writeQuotePrice(id, userId, input);
     writePickupLead(id, userId, input.pickupLeadHours);
+    writePaymentBuffer(id, userId, input.paymentBufferHours);
     writeAddonsI18n(id, userId, input);
   }
   return result.changes > 0;
@@ -2426,6 +2430,15 @@ function writeAddonsI18n(id: string, userId: string | null, input: ProductInput)
   } else {
     db.prepare("UPDATE products SET addons_json = ?, title_es = ?, description_es = ?, button_label_es = ?, pickup_note_es = ? WHERE id = ?").run(...values, id);
   }
+}
+
+function writePaymentBuffer(id: string, userId: string | null, hours: number) {
+  const buffer = paymentBufferHours(hours);
+  if (userId) {
+    db.prepare("UPDATE products SET payment_buffer_hours = ? WHERE id = ? AND user_id = ?").run(buffer, id, userId);
+    return;
+  }
+  db.prepare("UPDATE products SET payment_buffer_hours = ? WHERE id = ?").run(buffer, id);
 }
 
 function writePickupLead(id: string, userId: string | null, hours: number) {

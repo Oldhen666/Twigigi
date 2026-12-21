@@ -482,6 +482,16 @@ export function BuyOfferFields({
                 />
                 <span className="mt-1 block text-sm font-normal text-muted">Hours ahead a buyer must order. Leave blank if any open time is fine.</span>
               </Field>
+              <Field label="Payment buffer (hours before pickup)" optional error={errors?.paymentBufferHours}>
+                <input
+                  name="paymentBufferHours"
+                  inputMode="numeric"
+                  defaultValue={seed?.fields.paymentBufferHours ?? (product?.paymentBufferHours ? String(product.paymentBufferHours) : "")}
+                  placeholder="24 (optional)"
+                  className={inputClass}
+                />
+                <span className="mt-1 block text-sm font-normal text-muted">Buyers must send payment at least this many hours before pickup. Leave blank for no payment deadline.</span>
+              </Field>
             </div>
           ) : null}
         </div>
