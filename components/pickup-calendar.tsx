@@ -9,6 +9,7 @@ import {
   formatClockMinutes,
   formatPickupChoice,
   monthCells,
+  earliestPickup,
   leadNotice,
   openMinutes,
   parsePickupChoice,
@@ -47,7 +48,7 @@ export function PickupCalendar({
   const canNext = view.year < last.year || (view.year === last.year && view.month < last.month);
   const focused = day ? day.split("-").map(Number) : [];
   const times = focused.length === 3 ? openMinutes(schedules, focused[0], focused[1], focused[2], today, leadHours) : [];
-  const notice = leadNotice(leadHours);
+  const notice = leadNotice(leadHours, ready && leadHours > 0 ? earliestPickup(schedules, today, leadHours)?.label ?? "" : "");
 
   useEffect(() => {
     if (error) setOpen(true);

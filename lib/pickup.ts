@@ -75,9 +75,33 @@ export function readPickupLeadHours(raw: string) {
   return { hours, error: "" };
 }
 
-export function leadNotice(hours: number) {
+export function leadNotice(hours: number, earliestLabel = "") {
   const wait = pickupLeadHours(hours);
-  return wait > 0 ? `Order at least ${wait} hours ahead.` : "";
+  if (wait <= 0) return "";
+  return earliestLabel
+    ? `Order at least ${wait} hours ahead — earliest pickup ${earliestLabel}.`
+    : `Order at least ${wait} hours ahead.`;
+}
+
+// First pickup slot a buyer can actually choose once the minimum notice
+// (leadHours) is applied, scanning the booking horizon day by day.
+export function earliestPickup(schedules: string[], now: CivilTime, leadHours = 0): { civil: CivilTime; label: string } | null {
+  if (schedules.length === 0) return null;
+  for (let offset = 0; offset <= PICKUP_HORIZON_DAYS; offset += 1) {
+    const day = addCivilDays(now, offset);
+    const slots = openMinutes(schedules, day.year, day.month, day.day, now, leadHours);
+    if (slots.length > 0) {
+      const civil = { ...day, minutes: slots[0] };
+      return { civil, label: formatCivilLabel(civil) };
+    }
+  }
+  return null;
+}
+
+function formatCivilLabel(civil: CivilTime) {
+  const date = new Date(Date.UTC(civil.year, civil.month - 1, civil.day));
+  const day = date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+  return `${day}, ${formatClockMinutes(civil.minutes)}`;
 }
 
 export function openMinutes(schedules: string[], year: number, month: number, day: number, now: CivilTime, leadHours = 0) {
@@ -367,7 +391,5 @@ export function paymentDeadline(pickupChoice: string, bufferHours: number, now =
   const current = edmontonNow(now);
   const passed = civilKey(current) > civilKey(deadline)
     || (civilKey(current) === civilKey(deadline) && current.minutes > deadline.minutes);
-  const date = new Date(Date.UTC(deadline.year, deadline.month - 1, deadline.day));
-  const day = date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
-  return { deadline, label: `${day}, ${formatClockMinutes(deadline.minutes)}`, passed };
+  return { deadline, label: formatCivilLabel(deadline), passed };
 }

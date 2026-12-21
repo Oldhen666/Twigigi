@@ -247,24 +247,22 @@ function CopyChip({ value }: { value: string }) {
 }
 
 function PaymentBufferNote({ buffer, reported }: { buffer: { deadlineLabel: string; passed: boolean } | null; reported: boolean }) {
+  // Short version only — the full payment-deadline warning sits at the top
+  // of the order page, so don't repeat it here.
   if (!buffer) return null;
   if (reported) {
-    return (
-      <p className="mt-3 rounded-2xl bg-paper px-4 py-3 text-sm leading-6">
-        Waiting for the seller to confirm your payment and pickup time. Please don&apos;t come for pickup until they confirm both.
-      </p>
-    );
+    return <p className="mt-3 text-sm leading-6 text-muted">Waiting for the seller to confirm your payment.</p>;
   }
   if (buffer.passed) {
     return (
-      <p className="mt-3 rounded-2xl bg-[#f4e7d4] px-4 py-3 text-sm font-medium leading-6 text-[#8a5a2b]" role="alert">
-        The payment deadline ({buffer.deadlineLabel}) has passed. Please contact the seller to arrange a new pickup time, and don&apos;t come for pickup until the seller confirms your payment and pickup time.
+      <p className="mt-3 text-sm font-medium leading-6 text-[#8a5a2b]" role="alert">
+        Payment deadline ({buffer.deadlineLabel}) has passed — contact the seller before paying.
       </p>
     );
   }
   return (
-    <p className="mt-3 rounded-2xl bg-paper px-4 py-3 text-sm leading-6">
-      Send payment by <span className="font-semibold">{buffer.deadlineLabel}</span>. Please don&apos;t come for pickup until the seller confirms your payment and pickup time.
+    <p className="mt-3 text-sm leading-6 text-muted">
+      Payment deadline: <span className="font-semibold text-ink">{buffer.deadlineLabel}</span>
     </p>
   );
 }

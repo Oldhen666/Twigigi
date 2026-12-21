@@ -791,6 +791,9 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
   if (lead.error) errors.pickupLeadHours = lead.error;
   const paymentBuffer = readPaymentBufferHours(text(formData, "paymentBufferHours"));
   if (paymentBuffer.error) errors.paymentBufferHours = paymentBuffer.error;
+  if (!lead.error && !paymentBuffer.error && paymentBuffer.hours > 0 && lead.hours <= paymentBuffer.hours) {
+    errors.paymentBufferHours = "Minimum notice must be longer than the payment buffer, so buyers have time to pay before pickup.";
+  }
 
   if (cta === "quote" && text(formData, "profileSkipped") !== "1") {
     const logo = formData.get("businessLogo");

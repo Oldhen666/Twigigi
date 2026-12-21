@@ -111,6 +111,16 @@ async function OrderView({
   const bufferHours = buyerProducts.reduce((max, item) => Math.max(max, item?.paymentBufferHours ?? 0), 0);
   const buffer = order.fulfillment === "pickup" && !isCashMethod(order.buyerPayment) ? paymentDeadline(order.pickupWindow, bufferHours) : null;
   const paymentBuffer = buffer ? { deadlineLabel: buffer.label, passed: buffer.passed } : null;
+  const paymentReported = order.paymentStatus === "verifying";
+  const bufferBanner = buffer && !canceled && !delivered && !(paid && pickupConfirmed)
+    ? paid
+      ? { tone: "bg-moss text-forest", text: "Payment confirmed. Please don't come for pickup until the seller confirms your pickup time." }
+      : paymentReported
+        ? { tone: "bg-moss text-forest", text: "Payment sent — waiting for the seller to confirm your payment and pickup time. Please don't come for pickup until they confirm both." }
+        : buffer.passed
+          ? { tone: "bg-[#f4e7d4] text-[#8a5a2b]", text: `The payment deadline (${buffer.label}) has passed. Please contact the seller to arrange a new pickup time, and don't come for pickup until the seller confirms your payment and pickup time.` }
+          : { tone: "bg-[#f4e7d4] text-[#8a5a2b]", text: `Please send payment by ${buffer.label}. Don't come for pickup until the seller confirms your payment and pickup time.` }
+    : null;
   const buyerScheduleLists = buyerSchedules.map((schedule) => pickupTimes(schedule));
   const buyerPickupSummary = buyerScheduleLists.every((list) => list.join("|") === (buyerScheduleLists[0]?.join("|") ?? "")) ? buyerScheduleLists[0] ?? [] : [];
   const currentStep = placement?.steps.find((step) => step.state === "current");
@@ -156,6 +166,9 @@ async function OrderView({
   return (
     <Stage>
       <div className={showPlaced ? "px-4 py-6" : "bg-card px-5 py-8 sm:rounded-[28px] sm:px-6"}>
+        {bufferBanner ? (
+          <p role="alert" className={`mb-4 rounded-2xl px-4 py-3 text-sm font-medium leading-6 ${bufferBanner.tone}`}>{bufferBanner.text}</p>
+        ) : null}
         {showPlaced && placement ? (
           <>
             <h1 className="sr-only">{title}</h1>

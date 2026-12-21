@@ -145,6 +145,11 @@ export function BuyOfferFields({
     seed ? seed.fields.customProduct === "1" && (seed.checks.buyerUpload === true || seed.fields.buyerUpload === "1") : Boolean(product?.buyerUpload),
   );
   const [pickup, setPickup] = useState(seed ? (seed.checks.pickupEnabled ?? true) : (product?.pickupEnabled ?? true));
+  const [leadHoursInput, setLeadHoursInput] = useState(seed?.fields.pickupLeadHours ?? (product?.pickupLeadHours ? String(product.pickupLeadHours) : ""));
+  const [bufferHoursInput, setBufferHoursInput] = useState(seed?.fields.paymentBufferHours ?? (product?.paymentBufferHours ? String(product.paymentBufferHours) : ""));
+  const leadHoursValue = leadHoursInput.trim() === "" ? 0 : /^\d+$/.test(leadHoursInput.trim()) ? Number(leadHoursInput.trim()) : null;
+  const bufferHoursValue = bufferHoursInput.trim() === "" ? 0 : /^\d+$/.test(bufferHoursInput.trim()) ? Number(bufferHoursInput.trim()) : null;
+  const bufferConflict = bufferHoursValue != null && bufferHoursValue > 0 && leadHoursValue != null && leadHoursValue <= bufferHoursValue;
   const [ship, setShip] = useState(seed ? seed.checks.shippingEnabled === true : Boolean(product?.deliveryEnabled || product?.shippingEnabled));
   const initialLocation = digital ? "" : seed?.fields.location ?? product?.location ?? "";
   const [payCountry, setPayCountry] = useState(() => splitLocation(initialLocation).country);
@@ -194,7 +199,7 @@ export function BuyOfferFields({
       return;
     }
     notify.current?.();
-  }, [price, salePrice, unlimited, samePrice, options, variants, enabled, variable, pickup, ship, methods, cardUrl, interacEmail, interacQuestion, interacPassword, venmoUsername, paypalMe, paypalEmail, deliveryArea, sellerContact, sellerMode]);
+  }, [price, salePrice, unlimited, samePrice, options, variants, enabled, variable, pickup, ship, leadHoursInput, bufferHoursInput, methods, cardUrl, interacEmail, interacQuestion, interacPassword, venmoUsername, paypalMe, paypalEmail, deliveryArea, sellerContact, sellerMode]);
   useEffect(() => {
     const allowed = new Set((digital ? paymentsForDigitalFile() : paymentsForCountry(payCountry)).map((method) => method.id));
     setMethods((current) => {
@@ -476,17 +481,19 @@ export function BuyOfferFields({
                 <input
                   name="pickupLeadHours"
                   inputMode="numeric"
-                  defaultValue={seed?.fields.pickupLeadHours ?? (product?.pickupLeadHours ? String(product.pickupLeadHours) : "")}
+                  value={leadHoursInput}
+                  onChange={(event) => setLeadHoursInput(event.target.value)}
                   placeholder="48 (optional)"
                   className={inputClass}
                 />
                 <span className="mt-1 block text-sm font-normal text-muted">Hours ahead a buyer must order. Leave blank if any open time is fine.</span>
               </Field>
-              <Field label="Payment buffer (hours before pickup)" optional error={errors?.paymentBufferHours}>
+              <Field label="Payment buffer (hours before pickup)" optional error={errors?.paymentBufferHours ?? (bufferConflict ? "Minimum notice must be longer than the payment buffer, so buyers have time to pay before pickup." : undefined)}>
                 <input
                   name="paymentBufferHours"
                   inputMode="numeric"
-                  defaultValue={seed?.fields.paymentBufferHours ?? (product?.paymentBufferHours ? String(product.paymentBufferHours) : "")}
+                  value={bufferHoursInput}
+                  onChange={(event) => setBufferHoursInput(event.target.value)}
                   placeholder="24 (optional)"
                   className={inputClass}
                 />
