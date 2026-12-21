@@ -1,8 +1,14 @@
+"use client";
+
+import { useState } from "react";
 import { RichDescription } from "@/components/rich-description";
 import { saleCurrency } from "@/lib/billing";
 import { listingPrice, quotePriceFromForm, quotePriceLabel } from "@/lib/quote-price";
 import { categoryLabel } from "@/lib/categories";
-import { ctaCopy, pickupDetail, videoEmbed } from "@/lib/format";
+import { ctaCopy, formatMoney, pickupDetail, videoEmbed } from "@/lib/format";
+import { hasSalePrice, salePercent } from "@/lib/sale-price";
+import { normalizeVariants, resolveSelection, sanitizeOptions, variantKey } from "@/lib/variants";
+import type { ProductOption, ProductVariant } from "@/lib/types";
 import { normalizeQuoteForm } from "@/lib/quote-form";
 import type { Cta } from "@/lib/types";
 import { buttonClass } from "@/components/ui";
@@ -33,6 +39,12 @@ export type PagePreviewDraft = {
   quoteFields: { label: string; required: boolean; upload?: boolean; choices?: string[]; single?: boolean; date?: boolean }[];
   quoteTerms: string;
   sellerName: string;
+  options: ProductOption[];
+  variants: ProductVariant[];
+  samePrice: boolean;
+  priceCents: number | null;
+  salePriceCents: number | null;
+  currency: string;
 };
 
 function previewPrice(cta: Cta, formData: FormData): { label: string; original: string | null } {
@@ -99,6 +111,7 @@ export function readPagePreview(formData: FormData, images: string[], cta: Cta, 
     quoteFields: cta === "quote" ? quoteFields(text(formData, "quoteFormJson")) : [],
     quoteTerms: cta === "quote" ? quoteTerms(text(formData, "quoteFormJson")) : "",
     sellerName,
+    ...previewOptions(cta, formData),
   };
 }
 
@@ -123,7 +136,9 @@ export function PagePreview({ draft }: { draft: PagePreviewDraft }) {
               <p className="mt-1 text-sm">{draft.brand}</p>
             </div>
           ) : null}
-          {draft.priceLabel ? (
+          {draft.options.length > 0 ? (
+            <PreviewOptions draft={draft} />
+          ) : draft.priceLabel ? (
             <p className="mt-2 flex flex-wrap items-baseline gap-3">
               <span className="font-serif text-3xl text-forest">{draft.priceLabel}</span>
               {draft.originalPriceLabel ? (
@@ -207,6 +222,112 @@ export function PagePreview({ draft }: { draft: PagePreviewDraft }) {
           {draft.quoteTerms ? <p className="mt-4 text-sm text-muted">{draft.quoteTerms}</p> : null}
         </div>
       ) : null}
+    </div>
+  );
+}
+
+function previewOptions(cta: Cta, formData: FormData) {
+  const currency = saleCurrency({ cta, location: text(formData, "location") });
+  const price = text(formData, "price");
+  const priceCents = /^\d+(\.\d{1,2})?$/.test(price) ? Math.round(Number(price) * 100) : null;
+  const saleRaw = text(formData, "salePrice");
+  const salePriceCents = /^\d+(\.\d{1,2})?$/.test(saleRaw) ? Math.round(Number(saleRaw) * 100) : null;
+  const empty = { options: [] as ProductOption[], variants: [] as ProductVariant[], samePrice: true, priceCents, salePriceCents, currency };
+  if (cta !== "buy" && cta !== "file") return empty;
+  let options: ProductOption[] = [];
+  try { options = sanitizeOptions(JSON.parse(text(formData, "optionsJson") || "[]")); } catch { options = []; }
+  if (options.length === 0) return empty;
+  let rawVariants: unknown = [];
+  try { rawVariants = JSON.parse(text(formData, "variantsJson") || "[]"); } catch { rawVariants = []; }
+  return {
+    options,
+    variants: normalizeVariants(options, rawVariants, priceCents ?? 0),
+    samePrice: text(formData, "samePrice") !== "0",
+    priceCents,
+    salePriceCents,
+    currency,
+  };
+}
+
+const COLOR_CHIPS: Record<string, string> = {
+  blush: "#E8A0B0", sage: "#8EA57A", cream: "#F6E7C4", gold: "#D4A84B", navy: "#243E73",
+  white: "#F7F4EF", ivory: "#F3E6C1", black: "#1C1915", pink: "#F4B6C2", red: "#C44536",
+  coral: "#E07A5F", blue: "#3D6F9A", green: "#6B8F71", yellow: "#E2C044", purple: "#7A5C8A",
+  lavender: "#C5B4D6", mint: "#A8CDB8", sand: "#E4D2B6", mocha: "#8C6A53", burgundy: "#7A3045",
+};
+
+function shortMoney(cents: number, currency: string) {
+  if (cents % 100 === 0) return `$${cents / 100}`;
+  return formatMoney(cents, currency).replace(/ [A-Z]{3}$/, "");
+}
+
+// Read-only replica of the public BuyPicker options, so sellers see exactly
+// what buyers pick and what each combination costs.
+function PreviewOptions({ draft }: { draft: PagePreviewDraft }) {
+  const { options, variants, samePrice, priceCents, salePriceCents, currency } = draft;
+  const [selected, setSelected] = useState(() => options.map((option) => option.values[0] ?? ""));
+  if (options.length === 0 || priceCents == null) return null;
+  const selection = resolveSelection({ hasOptions: true, samePrice, options, variants, priceCents, salePriceCents }, variantKey(selected));
+  const original = resolveSelection({ hasOptions: true, samePrice, options, variants, priceCents, salePriceCents: null }, variantKey(selected));
+  const unit = selection?.priceCents ?? priceCents;
+  const unavailable = !selection || !selection.available;
+  return (
+    <div className="mt-4 space-y-4">
+      {options.map((option, index) => {
+        const chips = option.name.toLowerCase() === "color" ? option.values.map((value) => COLOR_CHIPS[value.toLowerCase()] ?? "") : [];
+        const swatches = chips.length > 0 && chips.every(Boolean);
+        const rows = option.values.map((value) => {
+          const next = selected.map((item, itemIndex) => (itemIndex === index ? value : item));
+          return resolveSelection({ hasOptions: true, samePrice, options, variants, priceCents, salePriceCents }, variantKey(next));
+        });
+        const distinct = new Set(rows.map((row) => row?.priceCents).filter((cents): cents is number => cents != null));
+        const showPrice = !samePrice && distinct.size > 1;
+        return (
+          <div key={option.name}>
+            <p className="text-sm font-medium">
+              {option.name}
+              {swatches && selected[index] ? <span className="font-normal text-muted"> · {selected[index]}</span> : null}
+            </p>
+            <div className={`mt-2 flex ${swatches ? "gap-2 overflow-x-auto" : "flex-wrap gap-2"}`}>
+              {option.values.map((value, valueIndex) => {
+                const active = selected[index] === value;
+                const row = rows[valueIndex];
+                const cents = row?.priceCents ?? null;
+                const off = !samePrice && row != null && !row.available;
+                const choose = () => setSelected((current) => current.map((item, itemIndex) => (itemIndex === index ? value : item)));
+                if (swatches) {
+                  return (
+                    <button key={value} type="button" aria-pressed={active} aria-label={value} disabled={off} onClick={choose}
+                      className={`flex w-16 flex-col items-center gap-1.5 rounded-2xl border px-1 py-2 text-xs ${active ? "border-forest bg-moss text-forest" : "border-line bg-white text-ink"} ${off ? "cursor-not-allowed opacity-40 line-through" : ""}`}>
+                      <span className="h-10 w-10 rounded-full border border-black/10" style={{ backgroundColor: chips[valueIndex] }} />
+                      {value}
+                      {showPrice && cents != null ? <span>{shortMoney(cents, currency)}</span> : null}
+                    </button>
+                  );
+                }
+                return (
+                  <button key={value} type="button" aria-pressed={active} disabled={off} onClick={choose}
+                    className={`rounded-full border px-3 py-1.5 text-sm ${active ? "border-forest bg-moss text-forest" : "border-line bg-white text-ink"} ${off ? "cursor-not-allowed opacity-40 line-through" : ""}`}>
+                    {value}
+                    {showPrice && cents != null ? <span className="ml-1.5">{shortMoney(cents, currency)}</span> : null}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+      {unavailable ? (
+        <p className="font-serif text-3xl text-muted">Unavailable</p>
+      ) : hasSalePrice(priceCents, salePriceCents) && original?.priceCents != null && original.priceCents > unit ? (
+        <p className="flex flex-wrap items-baseline gap-3">
+          <span className="font-serif text-3xl text-danger">{formatMoney(unit, currency)}</span>
+          <span className="text-lg text-muted line-through decoration-red-600 decoration-2">{formatMoney(original.priceCents, currency)}</span>
+          <span className="rounded-full bg-red-50 px-2 py-0.5 text-sm font-medium text-danger">Save {salePercent(priceCents, salePriceCents)}%</span>
+        </p>
+      ) : (
+        <p className="font-serif text-3xl text-forest">{formatMoney(unit, currency)}</p>
+      )}
     </div>
   );
 }
