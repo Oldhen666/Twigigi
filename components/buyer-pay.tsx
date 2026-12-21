@@ -48,7 +48,7 @@ export function BuyerPay({
   const paypal = method === "paypal" ? paypalMeUrl(paypalMe, { amountCents, currency }) : "";
   const card = method === "card" ? safeCardUrl(cardPaymentUrl) : "";
   const cash = isCashMethod(method);
-  const amountLabel = `${formatMoney(amountCents, currency)} ${currency}`;
+  const amountLabel = formatMoney(amountCents, currency);
   if (methods.length === 0) return <p className="mt-4 text-sm text-muted">The seller has not added a way to pay yet.</p>;
   if (variant === "sheet") {
     const rows = paymentRows({
