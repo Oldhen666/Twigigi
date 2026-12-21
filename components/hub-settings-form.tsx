@@ -123,6 +123,7 @@ export function HubSettingsForm({
 
   async function onSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const formEl = event.currentTarget;
     if (!dirty || saving) return;
     setSaving(true);
     setSaveError("");
@@ -149,7 +150,7 @@ export function HubSettingsForm({
         fd.set("next", "/dashboard/settings");
         await updateSellerBio({}, fd);
       }
-      const fd = new FormData(event.currentTarget);
+      const fd = new FormData(formEl);
       fd.set("hubJson", JSON.stringify(hub));
       await saveHub(fd); // redirects to ?saved=hub
     } catch (err) {
