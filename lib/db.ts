@@ -930,7 +930,7 @@ function promoteAdmins(database: DatabaseSync) {
   const update = database.prepare(`UPDATE users SET role = 'admin' WHERE email = ?`);
   for (const email of emails) update.run(email);
   database.prepare(`UPDATE users SET role = 'admin' WHERE username = 'oldhem'`).run();
-  const test = database.prepare(`SELECT id FROM users WHERE username = 'test'`).get();
+  const test = database.prepare(`SELECT id FROM users WHERE id = 'usr_test' OR lower(email) = 'test@twigigi.demo' OR username = 'test'`).get();
   if (!test) database.prepare(`INSERT INTO users (id,email,password_hash,username,display_name,role,created_at) VALUES (?,?,?,?,?,'admin',?)`).run('usr_test','test@twigigi.demo',bcrypt.hashSync('test',10),'test','Test',new Date().toISOString());
 }
 
