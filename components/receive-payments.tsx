@@ -14,8 +14,6 @@ export type PayoutCatalog = {
   hasQuote: boolean;
 };
 
-type MethodId = "stripe" | "interac" | "venmo" | "zelle" | "paypalFile";
-
 const focusClass = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest";
 
 export function ReceivePayments({
@@ -46,15 +44,13 @@ export function ReceivePayments({
   saved?: SavedField;
 }) {
   const [country, setCountry] = useState<"CA" | "US">(initialCountry);
-  const [offer, setOffer] = useState<"buy" | "file">(catalog.hasFile && !catalog.hasBuy ? "file" : "buy");
   const canada = country === "CA";
-  const order = methodsFor(offer, canada);
   const savedLine = payoutSavedLine(saved, { interac, venmo, zelle, paypalMe, paypalEmail });
 
   return (
     <div className="space-y-3">
       {!catalog.hasProducts ? (
-        <p className="max-w-2xl text-sm leading-6 text-muted">Nothing here is required before your first Twig. Card payments apply only to digital files and can wait.</p>
+        <p className="max-w-2xl text-sm leading-6 text-muted">Nothing here is required before your first Twig. Card payments are optional and can wait until you need them.</p>
       ) : null}
       {catalog.hasQuote && !catalog.hasBuy && !catalog.hasFile ? (
         <p className="max-w-2xl text-sm leading-6 text-muted">Quote Twigs do not take a buyer payment here. Choose a payment method on the listing if that work is sold later.</p>
@@ -76,31 +72,27 @@ export function ReceivePayments({
       {savedLine ? <p className="text-sm font-medium" role="status">{savedLine}</p> : null}
 
       <section className="rounded-3xl border border-line bg-card p-4 sm:p-5">
-        <h2 className="font-serif text-2xl">Payment methods by Twig type</h2>
-        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-base" role="radiogroup" aria-label="Listing type">
-          <OfferChoice label="Buy now Twigs" selected={offer === "buy"} onSelect={() => setOffer("buy")} />
-          <span className="text-muted" aria-hidden="true">|</span>
-          <OfferChoice label="Digital file Twigs" selected={offer === "file"} onSelect={() => setOffer("file")} />
-        </div>
+        <h2 className="font-serif text-2xl">Payment methods</h2>
         <div className="mt-4 space-y-3">
-      {order.map((id) => {
-        if (id === "stripe") {
-          return (
-            <StripeCard
-              key={id}
-              country={country}
-              stripeReady={stripeReady}
-              stripeStarted={stripeStarted}
-              stripeMessage={stripeMessage}
-              stripeReason={stripeReason}
-            />
-          );
-        }
-        if (id === "interac") return <AccountFieldCard key={id} kind="interac" value={interac} />;
-        if (id === "venmo") return <AccountFieldCard key={id} kind="venmo" value={venmo} />;
-        if (id === "zelle") return <AccountFieldCard key={id} kind="zelle" value={zelle} />;
-        return <AccountFieldCard key={id} kind={offer === "file" ? "paypal-file" : "paypal"} value={offer === "file" ? paypalEmail : paypalMe} />;
-      })}
+          <StripeCard
+            country={country}
+            stripeReady={stripeReady}
+            stripeStarted={stripeStarted}
+            stripeMessage={stripeMessage}
+            stripeReason={stripeReason}
+          />
+          {canada ? <AccountFieldCard kind="interac" value={interac} /> : null}
+          <AccountFieldCard kind="paypal" value={paypalMe} />
+          <AccountFieldCard kind="paypal-file" value={paypalEmail} />
+          {!canada ? <AccountFieldCard kind="venmo" value={venmo} /> : null}
+          {!canada ? <AccountFieldCard kind="zelle" value={zelle} /> : null}
+          <section className="rounded-3xl border border-line bg-card p-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="font-serif text-2xl">Cash on pickup</h2>
+              <p className="text-sm font-medium">No setup needed</p>
+            </div>
+            <p className="mt-1 text-sm leading-6 text-muted">Turn this on per listing. Buyers pay you in cash when they pick up; add a deposit on the listing if you want part paid first.</p>
+          </section>
         </div>
       </section>
 
@@ -113,7 +105,7 @@ export function ReceivePayments({
           </li>
           <li>
             <p className="text-sm font-medium text-ink">Payment confirmation</p>
-            <p className="mt-1 text-sm leading-5 text-muted">For e-Transfer, Venmo, PayPal.Me, and cash, mark the order paid only after you have the money. Stripe and PayPal confirm digital-file payments.</p>
+            <p className="mt-1 text-sm leading-5 text-muted">For e-Transfer, Venmo, PayPal.Me, and cash, mark the order paid only after you have the money. Stripe confirms card payments automatically.</p>
           </li>
           <li>
             <p className="text-sm font-medium text-ink">Direct payments</p>
@@ -144,25 +136,6 @@ function payoutSavedLine(saved: SavedField, values: { interac: string; venmo: st
   return "";
 }
 
-function methodsFor(offer: "buy" | "file", canada: boolean): MethodId[] {
-  if (offer === "file") return ["stripe", "paypalFile"];
-  return canada ? ["interac", "paypalFile"] : ["venmo", "zelle", "paypalFile"];
-}
-
-function OfferChoice({ label, selected, onSelect }: { label: string; selected: boolean; onSelect: () => void }) {
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={selected}
-      onClick={onSelect}
-      className={`${focusClass} rounded-sm ${selected ? "font-medium text-ink underline decoration-2 underline-offset-4" : "text-muted"}`}
-    >
-      {label}
-    </button>
-  );
-}
-
 function StripeCard({
   country,
   stripeReady,
@@ -180,10 +153,10 @@ function StripeCard({
   return (
     <section className="rounded-3xl border border-line bg-card p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-serif text-2xl">Credit / debit card</h2>
+        <h2 className="font-serif text-2xl">Credit card (Stripe)</h2>
         <p className="text-sm font-medium">{status}</p>
       </div>
-      <p className="mt-1 text-sm font-medium text-muted">Digital files only · Optional</p>
+      <p className="mt-1 text-sm font-medium text-muted">Buyers can pay deposits and full amounts by card · Optional</p>
       {stripeMessage === "setup" ? <p className="mt-3 text-sm text-clay" role="status">Stripe is not set up on this server yet.</p> : null}
       {stripeMessage === "error" ? <p className="mt-3 text-sm text-clay" role="status">{stripeReason || "Stripe could not open the connection page."}</p> : null}
       {stripeReady ? (
@@ -305,7 +278,7 @@ function fieldCopy(kind: "interac" | "venmo" | "zelle" | "paypal" | "paypal-file
   }
   if (kind === "paypal-file") {
     return {
-      title: "PayPal",
+      title: "PayPal (digital files)",
       save: "",
       apply: true,
     };
