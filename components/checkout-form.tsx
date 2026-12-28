@@ -78,6 +78,7 @@ export function CheckoutForm({
   const [fulfillment, setFulfillment] = useState(options[0]?.id ?? "pickup");
   const [paymentMethod, setPaymentMethod] = useState("");
   const [depositMethod, setDepositMethod] = useState("");
+  const [depositError, setDepositError] = useState("");
   const [pickupTime, setPickupTime] = useState("");
   const paying = mode === "buy" || mode === "file";
   const quantityCap = maxQuantity ?? (paying ? 20 : 99);
@@ -182,8 +183,11 @@ export function CheckoutForm({
         rememberForm(event.currentTarget);
         if (mode === "buy" && isCashMethod(paymentMethod) && depositCents > 0 && !depositMethod) {
           event.preventDefault();
+          setDepositError("Choose how you will pay the deposit.");
+          document.getElementById("pay-choice")?.scrollIntoView({ behavior: "smooth", block: "center" });
           return;
         }
+        setDepositError("");
         if (mode === "buy" && paymentMethod && !riskSeen.current) {
           event.preventDefault();
           setRiskOpen(true);
@@ -377,12 +381,12 @@ export function CheckoutForm({
           paypalMe={payments.paypalMe ?? ""}
           amountCents={total ?? 0}
           currency={currency}
-          error={fieldErrors?.paymentMethod}
+          error={fieldErrors?.paymentMethod || depositError}
           empty={needsTransfer ? "Delivery and shipping have to be paid by transfer first. This seller has not set one up." : ""}
           showPayLink={false}
           depositCents={depositCents}
           depositMethod={depositMethod}
-          onDepositMethod={setDepositMethod}
+          onDepositMethod={(id) => { setDepositMethod(id); setDepositError(""); }}
         />
       ) : null}
       {mode === "buy" && needsTransfer ? <p className="text-sm text-danger">Delivery and shipping have to be paid by transfer first. This seller has not set one up.</p> : null}

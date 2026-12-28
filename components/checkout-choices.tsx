@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect } from "react";
+
 import { PickupCalendar } from "@/components/pickup-calendar";
 import { formatMoney } from "@/lib/format";
 import { depositPayMethods, isCashMethod, methodLabel, paypalMeUrl, safeCardUrl, venmoProfileUrl } from "@/lib/payments";
@@ -70,7 +72,6 @@ export function PayChoice({
   depositMethod?: string;
   onDepositMethod?: (id: string) => void;
 }) {
-  if (methods.length === 0) return empty ? <p className="text-sm text-danger">{empty}</p> : null;
   const cashDeposit = isCashMethod(selected) && depositCents > 0;
   const dueNow = cashDeposit ? depositCents : amountCents;
   const payMethod = cashDeposit ? depositMethod : selected;
@@ -78,8 +79,14 @@ export function PayChoice({
   const paypal = payMethod === "paypal" ? paypalMeUrl(paypalMe, { amountCents: dueNow, currency }) : "";
   const card = selected === "card" ? safeCardUrl(cardPaymentUrl) : "";
   const prepaid = depositPayMethods(methods);
+  const prepaidKey = prepaid.join("|");
+  useEffect(() => {
+    if (cashDeposit && prepaid.length > 0 && !prepaid.some((id) => id === depositMethod)) onDepositMethod?.(prepaid[0]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cashDeposit, prepaidKey, depositMethod]);
+  if (methods.length === 0) return empty ? <p className="text-sm text-danger">{empty}</p> : null;
   return (
-    <fieldset>
+    <fieldset id="pay-choice">
       <legend className="mb-1.5 block text-sm font-medium text-ink">How do you want to pay?</legend>
       <div className="space-y-2">
         {methods.map((id) => {
