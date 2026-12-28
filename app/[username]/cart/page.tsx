@@ -50,6 +50,7 @@ async function CartScreen({ params }: { params: Promise<{ username: string }> })
             requirePhone: product.requirePhone,
             paymentMethods: product.paymentMethods,
             pickupDepositCents: product.pickupDepositCents,
+            allowCardDeposit: product.allowCardDeposit,
             cardPaymentUrl: product.cardPaymentUrl,
             interacEmail: product.interacEmail,
             interacQuestion: product.interacQuestion,

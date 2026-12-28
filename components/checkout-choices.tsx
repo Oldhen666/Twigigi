@@ -54,6 +54,7 @@ export function PayChoice({
   depositMethod = "",
   onDepositMethod,
   depositStripeReady = false,
+  allowCardDeposit = true,
 }: {
   methods: string[];
   selected: string;
@@ -73,6 +74,7 @@ export function PayChoice({
   depositMethod?: string;
   onDepositMethod?: (id: string) => void;
   depositStripeReady?: boolean;
+  allowCardDeposit?: boolean;
 }) {
   const cashDeposit = isCashMethod(selected) && depositCents > 0;
   const dueNow = cashDeposit ? depositCents : amountCents;
@@ -80,7 +82,7 @@ export function PayChoice({
   const venmo = payMethod === "venmo" ? venmoProfileUrl(venmoUsername) : "";
   const paypal = payMethod === "paypal" ? paypalMeUrl(paypalMe, { amountCents: dueNow, currency }) : "";
   const card = selected === "card" ? safeCardUrl(cardPaymentUrl) : "";
-  const prepaid = depositPayMethods(methods, depositStripeReady);
+  const prepaid = depositPayMethods(methods, depositStripeReady, allowCardDeposit);
   const prepaidKey = prepaid.join("|");
   useEffect(() => {
     if (cashDeposit && prepaid.length > 0 && !prepaid.some((id) => id === depositMethod)) onDepositMethod?.(prepaid[0]);

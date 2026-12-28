@@ -26,6 +26,9 @@ test("card deposit shows only when the seller connected Stripe", () => {
   assert.deepEqual(depositPayMethods(["cash_pickup"], true), ["card"]);
   assert.equal(cashDepositProblem(["cash_pickup"], 500, true), null);
   assert.match(cashDepositProblem(["cash_pickup"], 500, false) ?? "", /connect Stripe/);
+  assert.deepEqual(depositPayMethods(["cash_pickup", "interac"], true, false), ["interac"]);
+  assert.deepEqual(depositPayMethods(["cash_pickup"], true, false), []);
+  assert.match(cashDepositProblem(["cash_pickup"], 500, true, false) ?? "", /connect Stripe/);
 });
 
 test("deposit checkout charges only the deposit to the seller account session", () => {

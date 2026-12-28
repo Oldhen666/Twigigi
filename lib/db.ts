@@ -321,6 +321,7 @@ function ensureColumns(database: DatabaseSync) {
   add("products", "pickup_lead_hours", "pickup_lead_hours INTEGER NOT NULL DEFAULT 0");
   add("products", "payment_buffer_hours", "payment_buffer_hours INTEGER NOT NULL DEFAULT 0");
   add("products", "pickup_deposit_cents", "pickup_deposit_cents INTEGER NOT NULL DEFAULT 0");
+  add("products", "allow_card_deposit", "allow_card_deposit INTEGER NOT NULL DEFAULT 1");
   add("products", "onsite_enabled", "onsite_enabled INTEGER NOT NULL DEFAULT 0");
   add("products", "remote_enabled", "remote_enabled INTEGER NOT NULL DEFAULT 0");
   add("products", "at_location_enabled", "at_location_enabled INTEGER NOT NULL DEFAULT 0");
@@ -1115,6 +1116,7 @@ function mapProduct(row: Row): Product {
     pickupLeadHours: pickupLeadHours(row.pickup_lead_hours),
     paymentBufferHours: paymentBufferHours(row.payment_buffer_hours),
     pickupDepositCents: readPickupDeposit(row.pickup_deposit_cents),
+    allowCardDeposit: row.allow_card_deposit == null ? true : num(row.allow_card_deposit) === 1,
     deliveryEnabled: num(row.delivery_enabled) === 1,
     deliveryRadiusKm: nullableNum(row.delivery_radius_km),
     deliveryFeeCents: nullableNum(row.delivery_fee_cents),
@@ -2334,6 +2336,7 @@ export function insertProduct(id: string, userId: string, input: ProductInput) {
   writePaymentBuffer(id, null, input.paymentBufferHours);
   writeAddonsI18n(id, null, input);
   writePickupDeposit(id, null, input.pickupDepositCents);
+  writeAllowCardDeposit(id, null, input.allowCardDeposit);
 }
 
 export function updateProduct(id: string, userId: string, input: ProductInput) {
@@ -2427,6 +2430,7 @@ export function updateProduct(id: string, userId: string, input: ProductInput) {
     writePaymentBuffer(id, userId, input.paymentBufferHours);
     writeAddonsI18n(id, userId, input);
     writePickupDeposit(id, userId, input.pickupDepositCents);
+    writeAllowCardDeposit(id, userId, input.allowCardDeposit);
   }
   return result.changes > 0;
 }
@@ -2458,6 +2462,14 @@ function writePickupLead(id: string, userId: string | null, hours: number) {
     return;
   }
   db.prepare("UPDATE products SET pickup_lead_hours = ? WHERE id = ?").run(lead, id);
+}
+
+function writeAllowCardDeposit(id: string, userId: string | null, allow: boolean) {
+  if (userId) {
+    db.prepare("UPDATE products SET allow_card_deposit = ? WHERE id = ? AND user_id = ?").run(allow ? 1 : 0, id, userId);
+    return;
+  }
+  db.prepare("UPDATE products SET allow_card_deposit = ? WHERE id = ?").run(allow ? 1 : 0, id);
 }
 
 function writePickupDeposit(id: string, userId: string | null, cents: number) {

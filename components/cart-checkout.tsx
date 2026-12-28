@@ -31,6 +31,7 @@ export type CartCatalogItem = {
   requirePhone: boolean;
   paymentMethods: string[];
   pickupDepositCents: number;
+  allowCardDeposit: boolean;
   cardPaymentUrl: string;
   interacEmail: string;
   interacQuestion?: string;
@@ -323,6 +324,7 @@ export function CartCheckout({
           empty={needsTransfer ? "Delivery and shipping have to be paid by transfer first. This seller has not set one up." : "This seller has not added a way to pay."}
           depositCents={depositCents}
           depositStripeReady={stripeReady}
+          allowCardDeposit={available.every((row) => row.product?.allowCardDeposit !== false)}
           depositMethod={depositMethod}
           onDepositMethod={setDepositMethod}
         />

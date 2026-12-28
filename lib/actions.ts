@@ -704,6 +704,7 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
   if (cta === "buy" && !pickupEnabled) paymentMethods = paymentMethods.filter((id) => !isCashMethod(id));
   const cashOn = paymentMethods.some((id) => isCashMethod(id));
   const pickupDepositCents = cashOn && typeof pickupDeposit === "number" ? pickupDeposit : 0;
+  const allowCardDeposit = text(formData, "allowCardDeposit") !== "0";
   let cardPaymentUrl = text(formData, "cardPaymentUrl").trim().slice(0, 500);
   const interacEmail = text(formData, "interacEmail").trim().slice(0, 80);
   const interacQuestion = text(formData, "interacQuestion").trim().slice(0, 120);
@@ -744,7 +745,7 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
       errors.paymentMethods = "Add a transfer method for delivery and shipping, such as Interac, PayPal, or Venmo.";
     }
     const depositOwner = existing ? findUserById(existing.userId) : await getCurrentUser();
-    const depositProblem = cashDepositProblem(paymentMethods, pickupDepositCents, Boolean(depositOwner?.stripeChargesEnabled));
+    const depositProblem = cashDepositProblem(paymentMethods, pickupDepositCents, Boolean(depositOwner?.stripeChargesEnabled), allowCardDeposit);
     if (depositProblem) errors.paymentMethods = depositProblem;
     if (pickupDepositCents > 0 && typeof price === "number" && pickupDepositCents > price) {
       errors.pickupDeposit = "Keep the deposit at or below the item price.";
@@ -922,6 +923,7 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
     pickupLeadHours: lead.hours,
     paymentBufferHours: paymentBuffer.hours,
     pickupDepositCents,
+    allowCardDeposit,
     deliveryEnabled,
     deliveryRadiusKm: deliveryEnabled && typeof deliveryRadius === "number" ? deliveryRadius : null,
     deliveryFeeCents: deliveryEnabled && typeof deliveryFee === "number" ? deliveryFee : null,
@@ -1747,7 +1749,7 @@ export async function placeOrder(_prev: FormState, formData: FormData): Promise<
     : 0;
   const depositMethod = text(formData, "depositMethod");
   const depositStripeReady = Boolean(getStripe() && sellerUser?.stripeChargesEnabled && sellerUser.stripeAccountId);
-  if (depositCents > 0 && !depositPayMethods(product.paymentMethods, depositStripeReady).some((id) => id === depositMethod)) {
+  if (depositCents > 0 && !depositPayMethods(product.paymentMethods, depositStripeReady, product.allowCardDeposit).some((id) => id === depositMethod)) {
     return { fieldErrors: { paymentMethod: "Choose e-Transfer, PayPal, Venmo, or credit card to pay the deposit." } };
   }
 
@@ -1935,6 +1937,8 @@ export async function payDepositByCard(formData: FormData) {
   const order = getOrder(id);
   if (!order || order.depositCents < 1 || !isCashMethod(order.buyerPayment)) redirect("/orders");
   if (order.depositStatus === "paid" || order.status === "canceled" || order.status === "fulfilled") redirect(back);
+  const depositProduct = getProductById(order.productId);
+  if (depositProduct && !depositProduct.allowCardDeposit) redirect(back);
   try {
     setOrderDepositMethod(id, "card");
     const url = await depositStripeUrl(id);
@@ -1956,7 +1960,7 @@ export async function changeDepositMethod(formData: FormData) {
   const product = getProductById(order.productId);
   const seller = findUserById(order.sellerId);
   const stripeReady = Boolean(getStripe() && seller?.stripeChargesEnabled && seller.stripeAccountId);
-  const methods = product ? depositPayMethods(product.paymentMethods, stripeReady) : [];
+  const methods = product ? depositPayMethods(product.paymentMethods, stripeReady, product.allowCardDeposit) : [];
   if (!product || !methods.includes(method)) redirect(back);
   if (!setOrderDepositMethod(id, method)) redirect(back);
   setOrderPaymentSnapshot(id, paymentSnapshot([product], method));
@@ -2242,8 +2246,8 @@ export async function placeCartOrder(_prev: FormState, formData: FormData): Prom
   const cartSeller = findUserById(prepared[0].product.userId);
   const cartStripeReady = Boolean(getStripe() && cartSeller?.stripeChargesEnabled && cartSeller.stripeAccountId);
   const sharedDepositMethods = prepared
-    .map((line) => depositPayMethods(line.product.paymentMethods, cartStripeReady))
-    .reduce((shared, list) => shared.filter((id) => list.includes(id)), depositPayMethods(prepared[0]?.product.paymentMethods ?? [], cartStripeReady));
+    .map((line) => depositPayMethods(line.product.paymentMethods, cartStripeReady, line.product.allowCardDeposit))
+    .reduce((shared, list) => shared.filter((id) => list.includes(id)), depositPayMethods(prepared[0]?.product.paymentMethods ?? [], cartStripeReady, prepared[0]?.product.allowCardDeposit ?? true));
   if (depositCents > 0 && !sharedDepositMethods.some((id) => id === depositMethod)) {
     return { fieldErrors: { paymentMethod: "Choose e-Transfer, PayPal, Venmo, or credit card to pay the deposit." } };
   }
@@ -3174,7 +3178,7 @@ export async function buyerReportPayment(formData: FormData) {
   const fulfillment = order.fulfillment === "delivery" || order.fulfillment === "shipping" ? order.fulfillment : "pickup";
   const methods = product && order.fulfillment !== "digital" ? methodsForFulfillment(product.paymentMethods, fulfillment) : [];
   const reportSeller = findUserById(order.sellerId);
-  const depositMethods = product ? depositPayMethods(product.paymentMethods, Boolean(getStripe() && reportSeller?.stripeChargesEnabled)) : [];
+  const depositMethods = product ? depositPayMethods(product.paymentMethods, Boolean(getStripe() && reportSeller?.stripeChargesEnabled), product.allowCardDeposit) : [];
   const reportingDeposit = order.depositCents > 0 && isCashMethod(order.buyerPayment);
   if (reportingDeposit && method === "card") redirect(back);
   if (reportingDeposit ? !depositMethods.some((id) => id === method) : !methods.includes(method)) redirect(`${back}?pay=method`);

@@ -167,6 +167,7 @@ export function BuyOfferFields({
     return digital ? paymentDefaults?.paypalEmail ?? "" : "";
   });
   const [pickupDeposit, setPickupDeposit] = useState(seed?.fields.pickupDeposit ?? (centsToInput(product?.pickupDepositCents ?? 0) || "0"));
+  const [allowCardDeposit, setAllowCardDeposit] = useState(seed?.fields.allowCardDeposit ? seed.fields.allowCardDeposit !== "0" : (product?.allowCardDeposit ?? true));
   const [paypalMe, setPaypalMe] = useState(() => {
     const saved = seed?.fields.paypalMe ?? product?.paypalMe ?? "";
     if (paypalMeName(saved)) return saved;
@@ -200,7 +201,7 @@ export function BuyOfferFields({
       return;
     }
     notify.current?.();
-  }, [price, salePrice, unlimited, samePrice, options, variants, enabled, variable, pickup, ship, leadHoursInput, bufferHoursInput, methods, cardUrl, interacEmail, interacQuestion, interacPassword, venmoUsername, paypalMe, paypalEmail, deliveryArea, sellerContact, sellerMode, pickupDeposit]);
+  }, [price, salePrice, unlimited, samePrice, options, variants, enabled, variable, pickup, ship, leadHoursInput, bufferHoursInput, methods, cardUrl, interacEmail, interacQuestion, interacPassword, venmoUsername, paypalMe, paypalEmail, deliveryArea, sellerContact, sellerMode, pickupDeposit, allowCardDeposit]);
   useEffect(() => {
     const allowed = new Set((digital ? paymentsForDigitalFile() : paymentsForCountry(payCountry)).map((method) => method.id));
     setMethods((current) => {
@@ -622,6 +623,7 @@ export function BuyOfferFields({
           pending={pending}
           pickup={pickup}
           pickupDeposit={pickupDeposit}
+          allowCardDeposit={allowCardDeposit}
           priceCents={parseDollars(salePrice) ?? parseDollars(price) ?? product?.priceCents ?? 0}
           depositError={errors?.pickupDeposit}
           twigUrl={twigUrl}
@@ -635,6 +637,7 @@ export function BuyOfferFields({
           onPaypalMe={setPaypalMe}
           onPaypalEmail={setPaypalEmail}
           onPickupDeposit={setPickupDeposit}
+          onAllowCardDeposit={setAllowCardDeposit}
         />
       </div>
 
@@ -671,6 +674,7 @@ function PaymentChoices({
   pending = false,
   pickup = true,
   pickupDeposit = "0",
+  allowCardDeposit = true,
   priceCents = 0,
   depositError,
   twigUrl = "",
@@ -684,6 +688,7 @@ function PaymentChoices({
   onPaypalMe,
   onPaypalEmail,
   onPickupDeposit,
+  onAllowCardDeposit,
 }: {
   country: string;
   digital?: boolean;
@@ -713,6 +718,7 @@ function PaymentChoices({
   pending?: boolean;
   pickup?: boolean;
   pickupDeposit?: string;
+  allowCardDeposit?: boolean;
   priceCents?: number;
   depositError?: string;
   twigUrl?: string;
@@ -726,6 +732,7 @@ function PaymentChoices({
   onPaypalMe: (value: string) => void;
   onPaypalEmail: (value: string) => void;
   onPickupDeposit: (value: string) => void;
+  onAllowCardDeposit: (value: boolean) => void;
 }) {
   const choices = paymentsForCountry(country);
   const [methodEpoch, setMethodEpoch] = useState(0);
@@ -850,6 +857,23 @@ function PaymentChoices({
                     className={`${inputClass} pl-6`}
                   />
                 </div>
+                <label className={`mt-3 flex items-center gap-3 text-base font-normal ${stripeReady ? "" : "text-muted"}`}>
+                  <input
+                    type="checkbox"
+                    checked={stripeReady && allowCardDeposit}
+                    disabled={!stripeReady}
+                    onChange={(event) => onAllowCardDeposit(event.target.checked)}
+                    className="h-5 w-5 accent-forest disabled:cursor-not-allowed disabled:opacity-40"
+                  />
+                  Accept credit card for deposit (Stripe)
+                </label>
+                <input type="hidden" name="allowCardDeposit" value={allowCardDeposit ? "1" : "0"} />
+                {!stripeReady ? (
+                  <span className="mt-1 block text-sm font-normal text-muted">
+                    Connect Stripe to turn this on.{" "}
+                    <a href="/dashboard/payments" className="font-medium text-forest underline">Connect Stripe</a>
+                  </span>
+                ) : null}
                 <span className="mt-1 block text-sm font-normal text-muted">
                   {stripeReady
                     ? "0 keeps cash at pickup. Any other amount is paid first by e-Transfer, PayPal, Venmo, or credit card — Stripe is connected, so buyers can pay the deposit by card. Card deposits cost you about 2.9% + $0.30 per payment in Stripe fees; buyers are not charged extra."
@@ -866,8 +890,8 @@ function PaymentChoices({
                     <a href="/dashboard/payments" className="font-medium underline">Connect Stripe</a>
                   </span>
                 ) : null}
-                {cashDepositProblem(methods, Math.round(Number(pickupDeposit || "0") * 100) || 0, stripeReady) ? (
-                  <span className="mt-1 block text-sm text-danger">{cashDepositProblem(methods, Math.round(Number(pickupDeposit || "0") * 100) || 0, stripeReady)}</span>
+                {cashDepositProblem(methods, Math.round(Number(pickupDeposit || "0") * 100) || 0, stripeReady, allowCardDeposit) ? (
+                  <span className="mt-1 block text-sm text-danger">{cashDepositProblem(methods, Math.round(Number(pickupDeposit || "0") * 100) || 0, stripeReady, allowCardDeposit)}</span>
                 ) : null}
               </Field>
             </div>
@@ -996,7 +1020,7 @@ function PaymentChoices({
       )}
       {venmoOn ? null : <input ref={venmoRef} type="hidden" name="venmoUsername" value={venmoUsername} />}
       {paypalOn ? null : <input ref={paypalRef} type="hidden" name="paypalMe" value={paypalMe} />}
-      {methods.some((id) => isCashMethod(id)) ? null : <input type="hidden" name="pickupDeposit" value="0" />}
+      {methods.some((id) => isCashMethod(id)) ? null : (<><input type="hidden" name="pickupDeposit" value="0" /><input type="hidden" name="allowCardDeposit" value={allowCardDeposit ? "1" : "0"} /></>)}
       {cardOn ? (
         <Field label="Credit card payment link" required error={cardError}>
           <input

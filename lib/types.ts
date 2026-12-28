@@ -118,6 +118,7 @@ export type ProductInput = {
   pickupLeadHours: number;
   paymentBufferHours: number;
   pickupDepositCents: number;
+  allowCardDeposit: boolean;
   deliveryEnabled: boolean;
   deliveryRadiusKm: number | null;
   deliveryFeeCents: number | null;

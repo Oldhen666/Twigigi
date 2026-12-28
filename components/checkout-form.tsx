@@ -44,6 +44,7 @@ export function CheckoutForm({
   maxQuantity,
   payments = null,
   pickupDepositCents = 0,
+  allowCardDeposit = true,
   defaultName = "",
   defaultEmail = "",
   buyerUpload = false,
@@ -67,6 +68,7 @@ export function CheckoutForm({
   maxQuantity?: number;
   payments?: PayDetails | null;
   pickupDepositCents?: number;
+  allowCardDeposit?: boolean;
   defaultName?: string;
   defaultEmail?: string;
   buyerUpload?: boolean;
@@ -397,6 +399,7 @@ export function CheckoutForm({
           showPayLink={false}
           depositCents={depositCents}
           depositStripeReady={Boolean(payments.stripeReady)}
+          allowCardDeposit={allowCardDeposit}
           depositMethod={depositMethod}
           onDepositMethod={(id) => { setDepositMethod(id); setDepositError(""); }}
         />

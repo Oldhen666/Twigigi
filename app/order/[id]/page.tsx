@@ -55,7 +55,7 @@ async function OrderView({
   const payFulfillment = order.fulfillment === "delivery" || order.fulfillment === "shipping" ? order.fulfillment : "pickup";
   const offeredPayments = !digital && product ? methodsForFulfillment(product.paymentMethods, payFulfillment) : [];
   const depositStripeReady = Boolean(seller?.stripeChargesEnabled && seller.stripeAccountId);
-  const offeredDepositMethods = product ? depositPayMethods(product.paymentMethods, depositStripeReady) : [];
+  const offeredDepositMethods = product ? depositPayMethods(product.paymentMethods, depositStripeReady, product.allowCardDeposit) : [];
   const depositMethods = order.depositMethod && !offeredDepositMethods.includes(order.depositMethod)
     ? [order.depositMethod, ...offeredDepositMethods]
     : offeredDepositMethods;
@@ -177,102 +177,6 @@ async function OrderView({
         {showPlaced && placement ? (
           <>
             <h1 className="sr-only">{title}</h1>
-            <section className="rounded-3xl border border-line bg-white px-4 py-4">
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-muted">{order.publicRef ? `Order #${order.publicRef}` : "Order"}</p>
-                {interaction && interaction.publicRef !== order.publicRef ? <p className="text-[11px] text-muted">Confirmation {interaction.publicRef}</p> : null}
-                <span className="shrink-0 rounded-full bg-[#f4e7d4] px-2.5 py-1 text-xs font-medium text-[#8a5a2b]">{badge}</span>
-              </div>
-              <div className="mt-4 space-y-4">
-                {summaryLines.map((line) => (
-                  <div key={line.key} className="flex gap-3">
-                    {line.image ? (
-                      <img src={line.image} alt="" className="size-16 shrink-0 rounded-2xl border border-line object-cover" />
-                    ) : (
-                      <span className="size-16 shrink-0 rounded-2xl border border-line bg-paper-deep" />
-                    )}
-                    <div className="min-w-0">
-                      <p className="font-medium leading-5">{line.title}</p>
-                      <p className="mt-1 text-sm text-muted">Qty {line.quantity} · {fulfillmentLabel}</p>
-                      <p className="mt-1 text-lg font-semibold">{line.amount}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              {order.addons.length > 0 ? (
-                <ul className="mt-4 space-y-1 border-t border-line pt-3 text-sm">
-                  {order.addons.map((addon) => (
-                    <li key={addon.id} className="flex items-center justify-between gap-3">
-                      <span>+ {addon.label} · Qty {addon.quantity}</span>
-                      <span className="font-medium">{formatMoney(addon.subtotalCents, order.currency)}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              {order.personalization ? <PersonalizationFacts snapshot={order.personalization} variantLabel={order.variantLabel} /> : null}
-              <div className="mt-4 flex items-center justify-between gap-4 border-t border-line pt-4 text-sm text-muted">
-                {filePage ? (
-                  <p className="font-medium text-forest">Payment confirmed</p>
-                ) : (
-                  <div className="space-y-3">
-                    {place ? <p className="flex items-start gap-2"><PinIcon /><span><span className="block text-xs uppercase tracking-[0.14em]">Pickup location</span><span className="font-medium text-ink">{place}</span></span></p> : null}
-                    {whenLabel ? <p className="flex items-start gap-2"><CalendarIcon /><span><span className="block text-xs uppercase tracking-[0.14em]">Pickup time</span><span className="font-medium text-ink">{parsePickupChoice(order.pickupWindow) ? formatPickupChoice(order.pickupWindow) : whenLabel}</span></span></p> : null}
-                    {parsePickupChoice(order.pickupWindow) ? <p><a className="font-medium text-forest" target="_blank" rel="noreferrer" href={`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(`Pickup: ${order.productTitle}`)}&dates=${calendarStamp(order.pickupWindow)}/${calendarStamp(order.pickupWindow, 30)}&location=${encodeURIComponent(place)}`}>Add to calendar</a></p> : null}
-                    {order.deliveryNote ? <p>Delivery instructions: {order.deliveryNote}</p> : null}
-                    {order.buyerNote ? <p>Note to seller: {order.buyerNote}</p> : null}
-                  </div>
-                )}
-                <PrintReceipt orderNumber={orderNumber} rows={receiptRows} label={filePage ? "View receipt" : "Print receipt"} />
-              </div>
-            </section>
-            <ProofPanel orderId={order.id} snapshot={order.personalization} role="buyer" paid={order.paymentStatus === "paid" || order.status === "paid" || order.status === "fulfilled"} />
-
-            {filePage ? (
-              <DigitalFileAccess
-                orderId={order.id}
-                orderNumber={orderNumber}
-                links={fileHeld ? [] : order.fileLinks}
-                password={fileHeld ? "" : order.filePassword}
-                held={fileHeld}
-                accessConfirmed={Boolean(order.buyerReceivedAt)}
-                issue={order.fileIssue}
-                helpSent={query.file === "help"}
-                contactMode={contact.mode}
-                contactValue={contact.value}
-                interactionId={buyerOwns && interaction ? interaction.id : ""}
-                productTitle={orderHeading(order)}
-                reviewed={interaction ? hasReview(interaction.id) : false}
-              />
-            ) : (
-            <>
-            <section className="mt-4 rounded-3xl border border-line bg-white px-4 py-5">
-              <h2 className="font-semibold">Order progress</h2>
-              <ol className="mt-5 grid grid-cols-3 text-center">
-                {placement.steps.map((step) => (
-                  <li key={step.title} className="flex flex-col items-center gap-2">
-                    <ProgressMark state={step.state} />
-                    <span className={`text-sm ${step.state === "upcoming" ? "text-muted" : "font-medium"}`}>{shortStep(step.title)}</span>
-                  </li>
-                ))}
-              </ol>
-              {nextLine ? <p className="mt-4 text-center text-sm text-muted">{nextLine}</p> : null}
-              {cashPickup && !canceled && !delivered ? (
-                <BuyerPickupAgreement
-                  orderId={order.id}
-                  options={order.pickupOptions}
-                  proposedBy={order.pickupProposedBy}
-                  confirmed={Boolean(order.pickupConfirmedAt)}
-                  ready={readyForPickup}
-                  place={order.pickupPlace || listingPickupPlace(product?.pickupNote ?? "", order.productLocation || product?.location || "")}
-                  when={parsePickupChoice(order.pickupWindow) ? formatPickupChoice(order.pickupWindow) : ""}
-                  notes={order.pickupMessages}
-                  schedules={buyerSchedules}
-                  summary={buyerPickupSummary}
-                  leadHours={buyerLeadHours}
-                />
-              ) : null}
-            </section>
-
             {digital && !paid ? (
               <section className="mt-4 rounded-3xl border border-line bg-white px-4 py-4">
                 <div className="flex items-center justify-between gap-3">
@@ -413,6 +317,102 @@ async function OrderView({
                 paymentBuffer={paymentBuffer}
               />
             ) : null}
+
+            <section className="mt-4 rounded-3xl border border-line bg-white px-4 py-4">
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-muted">{order.publicRef ? `Order #${order.publicRef}` : "Order"}</p>
+                {interaction && interaction.publicRef !== order.publicRef ? <p className="text-[11px] text-muted">Confirmation {interaction.publicRef}</p> : null}
+                <span className="shrink-0 rounded-full bg-[#f4e7d4] px-2.5 py-1 text-xs font-medium text-[#8a5a2b]">{badge}</span>
+              </div>
+              <div className="mt-4 space-y-4">
+                {summaryLines.map((line) => (
+                  <div key={line.key} className="flex gap-3">
+                    {line.image ? (
+                      <img src={line.image} alt="" className="size-16 shrink-0 rounded-2xl border border-line object-cover" />
+                    ) : (
+                      <span className="size-16 shrink-0 rounded-2xl border border-line bg-paper-deep" />
+                    )}
+                    <div className="min-w-0">
+                      <p className="font-medium leading-5">{line.title}</p>
+                      <p className="mt-1 text-sm text-muted">Qty {line.quantity} · {fulfillmentLabel}</p>
+                      <p className="mt-1 text-lg font-semibold">{line.amount}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {order.addons.length > 0 ? (
+                <ul className="mt-4 space-y-1 border-t border-line pt-3 text-sm">
+                  {order.addons.map((addon) => (
+                    <li key={addon.id} className="flex items-center justify-between gap-3">
+                      <span>+ {addon.label} · Qty {addon.quantity}</span>
+                      <span className="font-medium">{formatMoney(addon.subtotalCents, order.currency)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {order.personalization ? <PersonalizationFacts snapshot={order.personalization} variantLabel={order.variantLabel} /> : null}
+              <div className="mt-4 flex items-center justify-between gap-4 border-t border-line pt-4 text-sm text-muted">
+                {filePage ? (
+                  <p className="font-medium text-forest">Payment confirmed</p>
+                ) : (
+                  <div className="space-y-3">
+                    {place ? <p className="flex items-start gap-2"><PinIcon /><span><span className="block text-xs uppercase tracking-[0.14em]">Pickup location</span><span className="font-medium text-ink">{place}</span></span></p> : null}
+                    {whenLabel ? <p className="flex items-start gap-2"><CalendarIcon /><span><span className="block text-xs uppercase tracking-[0.14em]">Pickup time</span><span className="font-medium text-ink">{parsePickupChoice(order.pickupWindow) ? formatPickupChoice(order.pickupWindow) : whenLabel}</span></span></p> : null}
+                    {parsePickupChoice(order.pickupWindow) ? <p><a className="font-medium text-forest" target="_blank" rel="noreferrer" href={`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(`Pickup: ${order.productTitle}`)}&dates=${calendarStamp(order.pickupWindow)}/${calendarStamp(order.pickupWindow, 30)}&location=${encodeURIComponent(place)}`}>Add to calendar</a></p> : null}
+                    {order.deliveryNote ? <p>Delivery instructions: {order.deliveryNote}</p> : null}
+                    {order.buyerNote ? <p>Note to seller: {order.buyerNote}</p> : null}
+                  </div>
+                )}
+                <PrintReceipt orderNumber={orderNumber} rows={receiptRows} label={filePage ? "View receipt" : "Print receipt"} />
+              </div>
+            </section>
+            <ProofPanel orderId={order.id} snapshot={order.personalization} role="buyer" paid={order.paymentStatus === "paid" || order.status === "paid" || order.status === "fulfilled"} />
+
+            {filePage ? (
+              <DigitalFileAccess
+                orderId={order.id}
+                orderNumber={orderNumber}
+                links={fileHeld ? [] : order.fileLinks}
+                password={fileHeld ? "" : order.filePassword}
+                held={fileHeld}
+                accessConfirmed={Boolean(order.buyerReceivedAt)}
+                issue={order.fileIssue}
+                helpSent={query.file === "help"}
+                contactMode={contact.mode}
+                contactValue={contact.value}
+                interactionId={buyerOwns && interaction ? interaction.id : ""}
+                productTitle={orderHeading(order)}
+                reviewed={interaction ? hasReview(interaction.id) : false}
+              />
+            ) : (
+            <>
+            <section className="mt-4 rounded-3xl border border-line bg-white px-4 py-5">
+              <h2 className="font-semibold">Order progress</h2>
+              <ol className="mt-5 grid grid-cols-3 text-center">
+                {placement.steps.map((step) => (
+                  <li key={step.title} className="flex flex-col items-center gap-2">
+                    <ProgressMark state={step.state} />
+                    <span className={`text-sm ${step.state === "upcoming" ? "text-muted" : "font-medium"}`}>{shortStep(step.title)}</span>
+                  </li>
+                ))}
+              </ol>
+              {nextLine ? <p className="mt-4 text-center text-sm text-muted">{nextLine}</p> : null}
+              {cashPickup && !canceled && !delivered ? (
+                <BuyerPickupAgreement
+                  orderId={order.id}
+                  options={order.pickupOptions}
+                  proposedBy={order.pickupProposedBy}
+                  confirmed={Boolean(order.pickupConfirmedAt)}
+                  ready={readyForPickup}
+                  place={order.pickupPlace || listingPickupPlace(product?.pickupNote ?? "", order.productLocation || product?.location || "")}
+                  when={parsePickupChoice(order.pickupWindow) ? formatPickupChoice(order.pickupWindow) : ""}
+                  notes={order.pickupMessages}
+                  schedules={buyerSchedules}
+                  summary={buyerPickupSummary}
+                  leadHours={buyerLeadHours}
+                />
+              ) : null}
+            </section>
 
             {!paid ? (
               <p className="mt-4 flex gap-2 text-sm leading-6 text-muted">

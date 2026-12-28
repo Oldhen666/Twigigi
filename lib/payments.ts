@@ -72,15 +72,15 @@ export function methodsForFulfillment(methods: string[], fulfillment: "pickup" |
   return methods.filter((id) => isTransferMethod(id));
 }
 
-export function depositPayMethods(methods: string[], stripeReady = false) {
+export function depositPayMethods(methods: string[], stripeReady = false, allowCardDeposit = true) {
   const transfer = methods.filter((id) => id === "interac" || id === "paypal" || id === "venmo");
-  return stripeReady ? ["card", ...transfer] : transfer;
+  return stripeReady && allowCardDeposit ? ["card", ...transfer] : transfer;
 }
 
-export function cashDepositProblem(methods: string[], depositCents: number, stripeReady = false) {
+export function cashDepositProblem(methods: string[], depositCents: number, stripeReady = false, allowCardDeposit = true) {
   if (depositCents <= 0) return null;
   if (!methods.some((id) => isCashMethod(id))) return null;
-  if (depositPayMethods(methods, stripeReady).length === 0) {
+  if (depositPayMethods(methods, stripeReady, allowCardDeposit).length === 0) {
     return "Turn on Interac e-Transfer, PayPal, or Venmo, or connect Stripe, so buyers can pay the deposit first.";
   }
   return null;
