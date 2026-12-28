@@ -1851,7 +1851,7 @@ export async function placeOrder(_prev: FormState, formData: FormData): Promise<
         `Order ${placed.publicRef || placed.productTitle} is placed.`,
         ...(parsed.data.fulfillment === "pickup" ? buyerPickupLines(choice.pickupWindow, product.paymentBufferHours, choice.payment) : []),
         depositCents > 0
-          ? `Pay the ${formatMoney(depositCents, product.currency)} deposit first from the order page, then pay the rest in cash at pickup.`
+          ? `Pay the ${formatMoney(depositCents, product.currency)} deposit first from the order page, then pay the rest in cash at pickup. The deposit is not refunded if you don't show up.`
           : isCashMethod(choice.payment)
           ? "Pay the seller in cash when you pick it up. It stays unpaid until the seller confirms the cash."
           : "Pay the seller directly from the order page. Twigigi does not hold or guarantee the payment. Sending money before you receive the item is risky if you do not know the seller.",
@@ -2293,7 +2293,7 @@ export async function placeCartOrder(_prev: FormState, formData: FormData): Prom
         ? buyerPickupLines(choice.pickupWindow, prepared.reduce((max, line) => Math.max(max, line.product.paymentBufferHours), 0), choice.payment)
         : []),
       depositCents > 0
-        ? `Pay the ${formatMoney(depositCents, first.product.currency)} deposit first from the order page, then pay the rest in cash at pickup.`
+        ? `Pay the ${formatMoney(depositCents, first.product.currency)} deposit first from the order page, then pay the rest in cash at pickup. The deposit is not refunded if you don't show up.`
         : isCashMethod(choice.payment)
         ? "Pay the seller in cash when you pick it up. It stays unpaid until the seller confirms the cash."
         : "Pay the seller directly from the order page. Twigigi does not hold or guarantee the payment. Sending money before you receive the item is risky if you do not know the seller.",

@@ -11,6 +11,10 @@ export function OrderPaymentFacts({ order, cardPaymentUrl = "" }: { order: Order
   const rows = [
     ["Order total", `${formatMoney(total, order.currency)} ${order.currency}`],
     ["Payment method", orderPaymentMethodLabel(order.buyerPayment)],
+    ...(order.depositCents > 0 ? [
+      ["Deposit", `${formatMoney(order.depositCents, order.currency)} ${order.currency}`],
+      ["Cash balance at pickup", `${formatMoney(Math.max(0, total - order.depositCents), order.currency)} ${order.currency}`],
+    ] : []),
     ...(provider ? [["Payment provider", provider]] : []),
     ["Payment status", status],
     ...(flow === "seller_direct" ? [] : [

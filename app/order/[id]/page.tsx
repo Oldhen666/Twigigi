@@ -342,6 +342,9 @@ async function OrderView({
                       : `Pay the ${formatMoney(order.depositCents, order.currency)} deposit first, then ${formatMoney(Math.max(0, (order.totalCents || order.amountCents) - order.depositCents), order.currency)} in cash at pickup.`
                     : `Pay ${formatMoney(order.totalCents || order.amountCents, order.currency)} in cash at pickup.`}
                 </p>
+                {order.depositCents > 0 && order.depositStatus !== "paid" ? (
+                  <p className="mt-2 text-sm text-muted">The deposit is not refunded if you don&apos;t show up.</p>
+                ) : null}
                 {otherPaymentHref ? (
                   <Link href={otherPaymentHref} className="mt-3 block text-center text-sm font-medium text-forest">Use other payment</Link>
                 ) : null}

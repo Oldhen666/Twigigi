@@ -22,7 +22,7 @@ import { twigigiFileHeld } from "@/lib/copyright";
 import { getCurrentUser } from "@/lib/auth";
 import { findUserById, getProductById, isFavorite, isGuestLiked, isLiked, likeCount, listProductReviews, readQuoteTwigSettings, soldCount } from "@/lib/db";
 import { SellerIdentityForProduct, sellerImageFor } from "@/components/seller-identity";
-import { digitalPayMethods } from "@/lib/payments";
+import { digitalPayMethods, isCashMethod } from "@/lib/payments";
 import { collectsPersonalization } from "@/lib/personalization";
 import { readVisitor } from "@/lib/visitor";
 import { categoryHref, categoryLabel, resolveCategory } from "@/lib/categories";
@@ -90,6 +90,10 @@ export async function ProductView({
   const catalogProduct = product.cta === "buy" || product.cta === "file";
   const onSale = catalogProduct && hasSalePrice(product.priceCents, product.salePriceCents ?? null);
   const startCents = catalogProduct ? startingPriceCents(product) : null;
+  const depositBasisCents = product.salePriceCents ?? product.priceCents ?? startCents;
+  const depositHint = product.cta === "buy" && product.pickupDepositCents > 0 && product.paymentMethods.some((id) => isCashMethod(id)) && depositBasisCents != null && depositBasisCents > product.pickupDepositCents
+    ? `${formatMoney(product.pickupDepositCents, product.currency)} deposit to book your pickup time + ${formatMoney(depositBasisCents - product.pickupDepositCents, product.currency)} cash at pickup`
+    : "";
   const jsonLd = product.cta === "quote"
     ? serviceJsonLd({ ...product, providerName: listedName }, canonical)
     : productJsonLd({ ...product, category }, canonical);
@@ -161,6 +165,7 @@ export async function ProductView({
               {listingPrice(product)}
             </p>
           ) : null}
+          {showOptions && depositHint ? <p className="mt-2 text-sm font-medium text-forest">{depositHint}</p> : null}
           {showOptions ? (
             <BuyPicker
               username={product.username}
@@ -206,6 +211,7 @@ export async function ProductView({
                   {listingPrice(product)}
                 </p>
               )}
+              {depositHint ? <p className="mt-2 text-sm font-medium text-forest">{depositHint}</p> : null}
               {product.cta === "file" ? (
                 <p className="mt-2 text-sm text-muted">Pay the seller with PayPal or a card. The file is emailed as soon as the payment is confirmed.</p>
               ) : null}
