@@ -2,7 +2,7 @@
 
 import { PickupCalendar } from "@/components/pickup-calendar";
 import { formatMoney } from "@/lib/format";
-import { methodLabel, paypalMeUrl, safeCardUrl, venmoProfileUrl } from "@/lib/payments";
+import { depositPayMethods, isCashMethod, methodLabel, paypalMeUrl, safeCardUrl, venmoProfileUrl } from "@/lib/payments";
 import { buttonClass } from "@/components/ui";
 
 export function PickupFacts({
@@ -48,6 +48,9 @@ export function PayChoice({
   error = "",
   empty = "",
   showPayLink = true,
+  depositCents = 0,
+  depositMethod = "",
+  onDepositMethod,
 }: {
   methods: string[];
   selected: string;
@@ -63,32 +66,65 @@ export function PayChoice({
   error?: string;
   empty?: string;
   showPayLink?: boolean;
+  depositCents?: number;
+  depositMethod?: string;
+  onDepositMethod?: (id: string) => void;
 }) {
   if (methods.length === 0) return empty ? <p className="text-sm text-danger">{empty}</p> : null;
-  const venmo = selected === "venmo" ? venmoProfileUrl(venmoUsername) : "";
-  const paypal = selected === "paypal" ? paypalMeUrl(paypalMe, { amountCents, currency }) : "";
+  const cashDeposit = isCashMethod(selected) && depositCents > 0;
+  const dueNow = cashDeposit ? depositCents : amountCents;
+  const payMethod = cashDeposit ? depositMethod : selected;
+  const venmo = payMethod === "venmo" ? venmoProfileUrl(venmoUsername) : "";
+  const paypal = payMethod === "paypal" ? paypalMeUrl(paypalMe, { amountCents: dueNow, currency }) : "";
   const card = selected === "card" ? safeCardUrl(cardPaymentUrl) : "";
+  const prepaid = depositPayMethods(methods);
   return (
     <fieldset>
-      <legend className="mb-1.5 block text-sm font-medium text-ink">How will you pay?</legend>
+      <legend className="mb-1.5 block text-sm font-medium text-ink">How do you want to pay?</legend>
       <div className="space-y-2">
-        {methods.map((id) => (
+        {methods.map((id) => {
+          const cash = isCashMethod(id);
+          const amount = cash && depositCents > 0 ? depositCents : amountCents;
+          const note = cash
+            ? depositCents > 0
+              ? `Deposit ${formatMoney(depositCents, currency)} now · ${formatMoney(Math.max(0, amountCents - depositCents), currency)} cash at pickup`
+              : `${formatMoney(amountCents, currency)} cash at pickup`
+            : formatMoney(amountCents, currency);
+          return (
           <label key={id} className={`block rounded-2xl border px-4 py-3 ${selected === id ? "border-forest bg-moss" : "border-line"}`}>
             <input type="radio" name="paymentMethod" value={id} checked={selected === id} onChange={() => onSelect(id)} className="mr-2" />
             <span className="font-medium">{methodLabel(id)}</span>
+            <span className="mt-1 block pl-6 text-sm text-muted">{note}</span>
+            <span className="sr-only">{formatMoney(amount, currency)}</span>
           </label>
-        ))}
+          );
+        })}
       </div>
+      {cashDeposit ? (
+        <div className="mt-3 space-y-2">
+          <p className="text-sm font-medium">Pay the deposit first</p>
+          {prepaid.length === 0 ? <p className="text-sm text-danger">This seller needs e-Transfer, PayPal, or Venmo to collect the deposit.</p> : null}
+          {prepaid.map((id) => (
+            <label key={id} className={`block rounded-2xl border px-4 py-3 ${depositMethod === id ? "border-forest bg-moss" : "border-line"}`}>
+              <input type="radio" name="depositMethod" value={id} checked={depositMethod === id} onChange={() => onDepositMethod?.(id)} className="mr-2" />
+              <span className="font-medium">{methodLabel(id)}</span>
+              <span className="mt-1 block pl-6 text-sm text-muted">{formatMoney(depositCents, currency)}</span>
+            </label>
+          ))}
+        </div>
+      ) : (
+        <input type="hidden" name="depositMethod" value="" />
+      )}
       {error ? <p className="mt-1 text-sm text-danger">{error}</p> : null}
       {showPayLink && venmo ? (
         <a href={venmo} target="_blank" rel="noreferrer" className={`${buttonClass} mt-3 w-full`}>
-          Pay {formatMoney(amountCents, currency)} with Venmo
+          Pay {formatMoney(dueNow, currency)} with Venmo
         </a>
       ) : null}
-      {showPayLink && selected === "paypal" ? (
+      {showPayLink && payMethod === "paypal" ? (
         paypal ? (
           <a href={paypal} target="_blank" rel="noreferrer" className={`${buttonClass} mt-3 w-full`}>
-            Pay {formatMoney(amountCents, currency)} with PayPal
+            Pay {formatMoney(dueNow, currency)} with PayPal
           </a>
         ) : (
           <p className="mt-3 text-sm text-muted">The seller has not added a PayPal.Me link.</p>

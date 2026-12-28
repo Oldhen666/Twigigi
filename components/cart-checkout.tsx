@@ -10,7 +10,7 @@ import { PayChoice, PickupFacts } from "@/components/checkout-choices";
 import { useKeepFormValues } from "@/components/keep-form-values";
 import { buttonClass, inputClass, labelClass } from "@/components/ui";
 import { cartFulfillmentCharge, formatMoney, type FulfillmentOption } from "@/lib/format";
-import { isCashMethod, methodLabel, methodsForFulfillment } from "@/lib/payments";
+import { depositPayMethods, isCashMethod, lineDepositCents, methodLabel, methodsForFulfillment } from "@/lib/payments";
 import { formatClockMinutes, parsePickupChoice } from "@/lib/pickup";
 import type { FormState, ProductOption, ProductVariant } from "@/lib/types";
 import { resolveSelection } from "@/lib/variants";
@@ -30,6 +30,7 @@ export type CartCatalogItem = {
   requireName: boolean;
   requirePhone: boolean;
   paymentMethods: string[];
+  pickupDepositCents: number;
   cardPaymentUrl: string;
   interacEmail: string;
   interacQuestion?: string;
@@ -64,6 +65,7 @@ export function CartCheckout({
   const [cartGaps, setCartGaps] = useState<string[]>([]);
   const [fulfillment, setFulfillment] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("");
+  const [depositMethod, setDepositMethod] = useState("");
   const [pickupTime, setPickupTime] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [review, setReview] = useState<OrderReview | null>(null);
@@ -121,6 +123,9 @@ export function CartCheckout({
   const payFulfillment = chosen && (chosen.id === "delivery" || chosen.id === "shipping") ? chosen.id : "pickup";
   const methodLists = available.map((row) => methodsForFulfillment(row.product?.paymentMethods ?? [], payFulfillment));
   const payMethods = methodLists[0]?.filter((id) => methodLists.every((list) => list.includes(id))) ?? [];
+  const depositCents = chosen?.id === "pickup"
+    ? available.reduce((sum, row) => sum + lineDepositCents(row.product?.pickupDepositCents ?? 0, row.item.quantity, (row.selection?.priceCents ?? 0) * row.item.quantity), 0)
+    : 0;
   const needsTransfer = Boolean(chosen && chosen.id !== "pickup" && payMethods.length === 0);
   const contacts = available.map((row) => row.product).filter((product): product is CartCatalogItem => Boolean(product));
   const activePickup = chosen?.id === "pickup" ? pickupTime || draft?.pickupTime || "" : "";
@@ -261,13 +266,13 @@ export function CartCheckout({
           <input type="hidden" name="name" value={draft?.name ?? defaultName} />
           <input type="hidden" name="email" value={draft?.email ?? defaultEmail} />
           <input type="hidden" name="phone" value={draft?.phone ?? ""} />
-          <input type="hidden" name="address" value={draft?.address ?? ""} />
-          <input type="hidden" name="deliveryNote" value={draft?.deliveryNote ?? ""} />
+          {chosen && chosen.id !== "pickup" ? null : <input type="hidden" name="address" value="" />}
+          {chosen?.id === "shipping" ? null : <input type="hidden" name="deliveryNote" value={draft?.deliveryNote ?? ""} />}
           <input type="hidden" name="sellerNote" value={draft?.sellerNote ?? ""} />
         </>
       ) : null}
 
-      {mode === "checkout" || available.length === 0 ? null : shared.length === 0 ? (
+      {available.length === 0 ? null : shared.length === 0 ? (
         <p className="rounded-xl bg-paper-deep px-3 py-2 text-sm text-muted">These Twigs cannot be received the same way. Remove one to check out.</p>
       ) : (
         <fieldset>
@@ -275,9 +280,9 @@ export function CartCheckout({
           <div className="space-y-2">
             {shared.map((option) => (
               <label key={option.id} className={`block rounded-2xl border px-4 py-3 ${chosen?.id === option.id ? "border-forest bg-moss" : "border-line"}`}>
-                <input type="radio" name="fulfillment" value={option.id} checked={chosen?.id === option.id} onChange={() => setFulfillment(option.id)} className="mr-2" />
+                <input type="radio" name={mode === "checkout" ? undefined : "fulfillment"} value={option.id} checked={chosen?.id === option.id} onChange={() => setFulfillment(option.id)} className="mr-2" />
                 <span className="font-medium">{option.label}</span>
-                {option.id === "pickup" && fulfillment === option.id ? (
+                {option.id === "pickup" && chosen?.id === option.id ? (
                   <PickupFacts
                     location={option.location ?? ""}
                     schedules={pickupSchedules}
@@ -294,6 +299,26 @@ export function CartCheckout({
           {state.fieldErrors?.fulfillment ? <p className="mt-1 text-sm text-danger">{state.fieldErrors.fulfillment}</p> : null}
         </fieldset>
       )}
+      {mode === "checkout" && chosen && available[0]?.product ? (
+        <PayChoice
+          methods={payMethods}
+          selected={paymentMethod}
+          onSelect={setPaymentMethod}
+          interacEmail={available[0].product.interacEmail}
+          interacQuestion={available[0].product.interacQuestion}
+          interacPassword={available[0].product.interacPassword}
+          venmoUsername={available[0].product.venmoUsername}
+          paypalMe={available[0].product.paypalMe}
+          amountCents={total ?? 0}
+          currency={currency}
+          error={state.fieldErrors?.paymentMethod}
+          showPayLink={false}
+          empty={needsTransfer ? "Delivery and shipping have to be paid by transfer first. This seller has not set one up." : "This seller has not added a way to pay."}
+          depositCents={depositCents}
+          depositMethod={depositMethod}
+          onDepositMethod={setDepositMethod}
+        />
+      ) : null}
 
       {mode === "checkout" && needsTransfer ? <p className="text-sm text-danger">Delivery and shipping have to be paid by transfer first. This seller has not set one up.</p> : null}
 
@@ -322,7 +347,7 @@ export function CartCheckout({
       ) : (
         <input type="hidden" name="phone" value="" />
       )}
-      {mode === "checkout" ? null : chosen && chosen.id !== "pickup" ? (
+      {chosen && chosen.id !== "pickup" ? (
         <>
           <label className="block">
             <span className={labelClass}>Address<span className="text-danger"> *</span></span>
@@ -337,7 +362,7 @@ export function CartCheckout({
             </label>
           ) : null}
         </>
-      ) : (
+      ) : mode === "checkout" ? null : (
         <input type="hidden" name="address" value="" />
       )}
       {mode === "checkout" ? null : chosen ? (
@@ -361,23 +386,6 @@ export function CartCheckout({
           {shippingWaived ? <p className="text-muted">Shipping is free on this order.</p> : null}
           <p className="text-muted">Shipping is calculated once for everything from {sellerName}.</p>
         </div>
-      ) : null}
-      {mode === "checkout" && available[0]?.product ? (
-        <PayChoice
-          methods={payMethods}
-          selected={paymentMethod}
-          onSelect={setPaymentMethod}
-          interacEmail={available[0].product.interacEmail}
-          interacQuestion={available[0].product.interacQuestion}
-          interacPassword={available[0].product.interacPassword}
-          venmoUsername={available[0].product.venmoUsername}
-          paypalMe={available[0].product.paypalMe}
-          amountCents={total ?? 0}
-          currency={currency}
-          error={state.fieldErrors?.paymentMethod}
-          showPayLink={false}
-          empty={needsTransfer ? "Delivery and shipping have to be paid by transfer first. This seller has not set one up." : "This seller has not added a way to pay."}
-        />
       ) : null}
       {mode === "cart" && needsTransfer ? <p className="text-sm text-danger">Delivery and shipping have to be paid by transfer first. This seller has not set one up.</p> : null}
       {mode === "cart" && cartGaps.length > 0 ? (
@@ -421,6 +429,7 @@ export function CartCheckout({
           sellerNote={review.sellerNote}
           payment={paymentMethod ? methodLabel(paymentMethod) : ""}
           cash={isCashMethod(paymentMethod)}
+          deposit={depositCents > 0 && isCashMethod(paymentMethod) ? `${formatMoney(depositCents, currency)} by ${methodLabel(depositMethod) || "transfer"}` : ""}
           shipping={chosen.id === "pickup" ? "" : fee === 0 ? "Free" : formatMoney(fee, currency)}
           total={formatMoney(total, currency)}
           gaps={reviewGaps(review, {
@@ -431,6 +440,8 @@ export function CartCheckout({
             needsPayment: true,
             paymentMethod,
             pickupTime: activePickup,
+            depositCents: isCashMethod(paymentMethod) ? depositCents : 0,
+            depositMethod,
           })}
           pending={pending}
           onClose={() => setConfirming(false)}
@@ -557,6 +568,8 @@ function reviewGaps(review: OrderReview, rules: {
   needsPayment: boolean;
   paymentMethod: string;
   pickupTime: string;
+  depositCents?: number;
+  depositMethod?: string;
 }) {
   const gaps: string[] = [];
   if (rules.requireName && review.name.length < 2) gaps.push("Add your name.");
@@ -565,6 +578,7 @@ function reviewGaps(review: OrderReview, rules: {
   if (rules.needsAddress && review.address.length < 4) gaps.push("Add the address.");
   if (rules.pickup && !rules.pickupTime) gaps.push("Choose a pickup time.");
   if (rules.needsPayment && !rules.paymentMethod) gaps.push("Choose how you will pay.");
+  if (rules.needsPayment && (rules.depositCents ?? 0) > 0 && !rules.depositMethod) gaps.push("Choose how you will pay the deposit.");
   if (review.sellerNote.length > 400) gaps.push("Keep the note under 400 characters.");
   return gaps;
 }
@@ -580,6 +594,7 @@ function OrderReviewDialog({
   sellerNote,
   payment,
   cash,
+  deposit = "",
   shipping,
   total,
   gaps,
@@ -596,6 +611,7 @@ function OrderReviewDialog({
   sellerNote: string;
   payment: string;
   cash: boolean;
+  deposit?: string;
   shipping: string;
   total: string;
   gaps: string[];
@@ -659,10 +675,12 @@ function OrderReviewDialog({
               <BankIcon />
               <span>{payment || "Not chosen"}</span>
             </div>
-            {payment ? <span className="rounded-full bg-forest/10 px-2.5 py-1 text-xs text-forest">{cash ? "Pay at pickup" : "Pay seller directly"}</span> : null}
+            {payment ? <span className="rounded-full bg-forest/10 px-2.5 py-1 text-xs text-forest">{deposit ? "Deposit first" : cash ? "Pay at pickup" : "Pay seller directly"}</span> : null}
           </div>
           <p className="mt-2 text-sm text-muted">
-            {cash
+            {deposit
+              ? `Pay the deposit ${deposit} first, then the rest in cash at pickup.`
+              : cash
               ? "You pay in cash when you pick it up. It stays unpaid until the seller confirms the cash."
               : "You'll receive payment details after placing your order."}
           </p>
@@ -676,7 +694,9 @@ function OrderReviewDialog({
           <p className="mt-4 flex gap-2 text-sm leading-6 text-muted">
             <AlertIcon />
             <span>
-              {cash
+              {deposit
+                ? "The deposit is paid to the seller first. Twigigi does not hold or guarantee this payment."
+                : cash
                 ? "You pay the seller in person. Twigigi does not take the payment."
                 : "Payments are made directly to the seller and are not protected by Twigigi. Only send money when you're comfortable with the seller."}
             </span>

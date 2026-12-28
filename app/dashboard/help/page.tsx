@@ -7,7 +7,7 @@ const destinations = [
   ["PayPal", "Buy now: the PayPal.Me link saved on the Twig. Digital file: the PayPal email saved on the Twig, paid through PayPal checkout."],
   ["Venmo", "The Venmo username saved on the Twig. United States Buy now listings."],
   ["Stripe", "The connected Stripe account. Stripe then pays out to the bank account or debit card saved in Stripe. Digital file card payments only."],
-  ["Cash", "You, in person, at pickup. Canada listings use Cash on pickup. United States listings use Cash. Delivery and shipping do not offer cash."],
+  ["Cash", "You, in person, at pickup. Canada listings use Cash on pickup. United States listings use Cash. A deposit of 0 keeps cash at pickup. Any other deposit is paid first by e-Transfer, PayPal, or Venmo. Delivery and shipping do not offer cash."],
 ];
 
 const totals = [

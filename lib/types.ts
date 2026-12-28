@@ -117,6 +117,7 @@ export type ProductInput = {
   pickupTime: string;
   pickupLeadHours: number;
   paymentBufferHours: number;
+  pickupDepositCents: number;
   deliveryEnabled: boolean;
   deliveryRadiusKm: number | null;
   deliveryFeeCents: number | null;
@@ -247,6 +248,9 @@ export type OrderRecord = {
   fulfillment: Fulfillment;
   address: string;
   buyerPayment: string;
+  depositCents: number;
+  depositMethod: string;
+  depositStatus: "" | "unpaid" | "verifying" | "paid";
   pickupWindow: string;
   pickupConfirmedAt: string | null;
   pickupProposedBy: "" | "buyer" | "seller";

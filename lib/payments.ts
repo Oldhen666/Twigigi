@@ -72,6 +72,30 @@ export function methodsForFulfillment(methods: string[], fulfillment: "pickup" |
   return methods.filter((id) => isTransferMethod(id));
 }
 
+export function depositPayMethods(methods: string[]) {
+  return methods.filter((id) => id === "interac" || id === "paypal" || id === "venmo");
+}
+
+export function cashDepositProblem(methods: string[], depositCents: number) {
+  if (depositCents <= 0) return null;
+  if (!methods.some((id) => isCashMethod(id))) return null;
+  if (depositPayMethods(methods).length === 0) {
+    return "Turn on Interac e-Transfer, PayPal, or Venmo so buyers can pay the deposit first.";
+  }
+  return null;
+}
+
+export function lineDepositCents(depositCents: number, quantity: number, lineTotal: number) {
+  if (depositCents < 1 || quantity < 1 || lineTotal < 1) return 0;
+  return Math.min(lineTotal, depositCents * quantity);
+}
+
+export function readPickupDeposit(value: unknown) {
+  const cents = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(cents) || cents < 0) return 0;
+  return Math.round(cents);
+}
+
 export function sellerContactProblem(mode: string, value: string) {
   if (mode === "phone") {
     const trimmed = value.trim();

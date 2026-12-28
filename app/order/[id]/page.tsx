@@ -310,13 +310,38 @@ async function OrderView({
                 <Link href={`/order/${order.id}`} className="mt-3 block text-center text-sm text-muted">Back</Link>
               </form>
             ) : null}
+            {!choosingPayment && !paid && product && isCashMethod(order.buyerPayment) && order.depositCents > 0 && order.depositStatus !== "paid" ? (
+              <BuyerPay
+                orderId={order.id}
+                methods={[order.depositMethod || "interac"]}
+                cardPaymentUrl=""
+                interacEmail={product.interacEmail}
+                interacQuestion={order.interacQuestion || product.interacQuestion}
+                interacPassword={order.interacPassword || product.interacPassword}
+                venmoUsername={order.venmoUsername}
+                paypalMe={order.paypalMe}
+                amountCents={order.depositCents}
+                currency={order.currency}
+                orderNote={order.publicRef ? `Order ${order.publicRef} deposit` : "Deposit"}
+                orderRef={order.publicRef}
+                variant="sheet"
+                reported={order.depositStatus === "verifying"}
+                otherPaymentHref=""
+              />
+            ) : null}
             {!choosingPayment && !paid && product && isCashMethod(order.buyerPayment) ? (
               <section className="mt-4 rounded-3xl border border-line bg-white px-4 py-4">
                 <div className="flex items-center justify-between gap-3">
                   <h2 className="font-semibold">Pay the seller</h2>
                   <p className="text-sm text-muted">Cash on pickup</p>
                 </div>
-                <p className="mt-3 text-sm leading-6">Pay {formatMoney(order.totalCents || order.amountCents, order.currency)} in cash at pickup.</p>
+                <p className="mt-3 text-sm leading-6">
+                  {order.depositCents > 0
+                    ? order.depositStatus === "paid"
+                      ? `Deposit confirmed. Pay ${formatMoney(Math.max(0, (order.totalCents || order.amountCents) - order.depositCents), order.currency)} in cash at pickup.`
+                      : `Pay the ${formatMoney(order.depositCents, order.currency)} deposit first, then ${formatMoney(Math.max(0, (order.totalCents || order.amountCents) - order.depositCents), order.currency)} in cash at pickup.`
+                    : `Pay ${formatMoney(order.totalCents || order.amountCents, order.currency)} in cash at pickup.`}
+                </p>
                 {otherPaymentHref ? (
                   <Link href={otherPaymentHref} className="mt-3 block text-center text-sm font-medium text-forest">Use other payment</Link>
                 ) : null}

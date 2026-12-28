@@ -10,7 +10,7 @@ import { buttonClass, ghostClass, inputClass, labelClass } from "@/components/ui
 import { PersonalizationEditor } from "@/components/personalization-editor";
 import { readPersonalization } from "@/lib/personalization";
 import { CA_PROVINCES, US_STATES, joinLocation, lookupCurrentPlace, lookupIpPlace, splitLocation } from "@/lib/places";
-import { isCashMethod, parsePaymentMethods, paymentsForCountry, paymentsForDigitalFile, paypalMeName, venmoProfileUrl, venmoUsernameFrom } from "@/lib/payments";
+import { cashDepositProblem, isCashMethod, parsePaymentMethods, paymentsForCountry, paymentsForDigitalFile, paypalMeName, venmoProfileUrl, venmoUsernameFrom } from "@/lib/payments";
 
 let pendingStripePopup: Window | null = null;
 
@@ -166,6 +166,7 @@ export function BuyOfferFields({
     if (product) return product.paypalEmail ?? "";
     return digital ? paymentDefaults?.paypalEmail ?? "" : "";
   });
+  const [pickupDeposit, setPickupDeposit] = useState(seed?.fields.pickupDeposit ?? (centsToInput(product?.pickupDepositCents ?? 0) || "0"));
   const [paypalMe, setPaypalMe] = useState(() => {
     const saved = seed?.fields.paypalMe ?? product?.paypalMe ?? "";
     if (paypalMeName(saved)) return saved;
@@ -199,7 +200,7 @@ export function BuyOfferFields({
       return;
     }
     notify.current?.();
-  }, [price, salePrice, unlimited, samePrice, options, variants, enabled, variable, pickup, ship, leadHoursInput, bufferHoursInput, methods, cardUrl, interacEmail, interacQuestion, interacPassword, venmoUsername, paypalMe, paypalEmail, deliveryArea, sellerContact, sellerMode]);
+  }, [price, salePrice, unlimited, samePrice, options, variants, enabled, variable, pickup, ship, leadHoursInput, bufferHoursInput, methods, cardUrl, interacEmail, interacQuestion, interacPassword, venmoUsername, paypalMe, paypalEmail, deliveryArea, sellerContact, sellerMode, pickupDeposit]);
   useEffect(() => {
     const allowed = new Set((digital ? paymentsForDigitalFile() : paymentsForCountry(payCountry)).map((method) => method.id));
     setMethods((current) => {
@@ -620,6 +621,8 @@ export function BuyOfferFields({
           stripeReason={stripeReason}
           pending={pending}
           pickup={pickup}
+          pickupDeposit={pickupDeposit}
+          depositError={errors?.pickupDeposit}
           twigUrl={twigUrl}
           twigLive={product?.status === "published"}
           onToggle={toggleMethod}
@@ -630,6 +633,7 @@ export function BuyOfferFields({
           onVenmoUsername={setVenmoUsername}
           onPaypalMe={setPaypalMe}
           onPaypalEmail={setPaypalEmail}
+          onPickupDeposit={setPickupDeposit}
         />
       </div>
 
@@ -665,6 +669,8 @@ function PaymentChoices({
   stripeReason = "",
   pending = false,
   pickup = true,
+  pickupDeposit = "0",
+  depositError,
   twigUrl = "",
   twigLive = false,
   onToggle,
@@ -675,6 +681,7 @@ function PaymentChoices({
   onVenmoUsername,
   onPaypalMe,
   onPaypalEmail,
+  onPickupDeposit,
 }: {
   country: string;
   digital?: boolean;
@@ -703,6 +710,8 @@ function PaymentChoices({
   stripeReason?: string;
   pending?: boolean;
   pickup?: boolean;
+  pickupDeposit?: string;
+  depositError?: string;
   twigUrl?: string;
   twigLive?: boolean;
   onToggle: (id: string) => void;
@@ -713,6 +722,7 @@ function PaymentChoices({
   onVenmoUsername: (value: string) => void;
   onPaypalMe: (value: string) => void;
   onPaypalEmail: (value: string) => void;
+  onPickupDeposit: (value: string) => void;
 }) {
   const choices = paymentsForCountry(country);
   const [methodEpoch, setMethodEpoch] = useState(0);
@@ -822,6 +832,28 @@ function PaymentChoices({
             />
             {method.label}
           </label>
+          {isCashMethod(method.id) && !cashLocked && methods.includes(method.id) ? (
+            <div className="mt-3 pl-8">
+              <Field label="Deposit" error={depositError}>
+                <div className="relative">
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-base text-ink" aria-hidden="true">$</span>
+                  <input
+                    name="pickupDeposit"
+                    inputMode="decimal"
+                    value={pickupDeposit}
+                    onChange={(event) => onPickupDeposit(event.target.value)}
+                    placeholder="0"
+                    aria-label="Deposit"
+                    className={`${inputClass} pl-6`}
+                  />
+                </div>
+                <span className="mt-1 block text-sm font-normal text-muted">0 keeps cash at pickup. Any other amount is paid first by e-Transfer, PayPal, or Venmo.</span>
+                {cashDepositProblem(methods, Math.round(Number(pickupDeposit || "0") * 100) || 0) ? (
+                  <span className="mt-1 block text-sm text-danger">{cashDepositProblem(methods, Math.round(Number(pickupDeposit || "0") * 100) || 0)}</span>
+                ) : null}
+              </Field>
+            </div>
+          ) : null}
           {method.id === "interac" && interacOn ? (
             <div className="mt-3 space-y-3 pl-8">
               <Field label="Email" required error={interacError}>
@@ -946,6 +978,7 @@ function PaymentChoices({
       )}
       {venmoOn ? null : <input ref={venmoRef} type="hidden" name="venmoUsername" value={venmoUsername} />}
       {paypalOn ? null : <input ref={paypalRef} type="hidden" name="paypalMe" value={paypalMe} />}
+      {methods.some((id) => isCashMethod(id)) ? null : <input type="hidden" name="pickupDeposit" value="0" />}
       {cardOn ? (
         <Field label="Credit card payment link" required error={cardError}>
           <input

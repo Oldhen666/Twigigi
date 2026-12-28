@@ -7,7 +7,7 @@ import { getPublicProduct, requireLiveTwig } from "@/lib/catalog";
 import { BalloonFrame, BalloonHero } from "@/components/balloon-demo";
 import { ImageCarousel } from "@/components/image-carousel";
 import { BuyPicker } from "@/components/buy-picker";
-import { AddToCart } from "@/components/add-to-cart";
+import { AddToCart, CartLink } from "@/components/add-to-cart";
 import { CopyLink, ShareBar } from "@/components/share-bar";
 import { Stage } from "@/components/stage";
 import { ViewTracker } from "@/components/view-tracker";
@@ -105,6 +105,7 @@ export async function ProductView({
           <Logo />
           <div className="flex items-center gap-2">
             <LangToggle path={`/${product.username}/${product.slug}`} lang={lang} />
+            {product.cta === "buy" ? <CartLink publicId={product.publicId} username={product.username} /> : null}
             <CopyLink url={canonical} />
             <Link href="/" aria-label="Close" className="grid size-8 place-items-center rounded-full text-ink hover:bg-paper-deep">
               <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
@@ -236,15 +237,19 @@ export async function ProductView({
               <p className="mt-2 text-center text-sm text-muted">Add personalization on the next page.</p>
             </>
           ) : product.cta === "buy" && product.priceCents != null ? (
-            <>
+            <div className="space-y-2">
               <AddToCart
                 publicId={product.publicId}
                 username={product.username}
                 productId={product.id}
                 cap={product.quantityAvailable == null ? 20 : Math.min(20, product.quantityAvailable)}
-                label={buyLabel}
+                label="Add to cart"
+                tone="ghost"
               />
-            </>
+              <Link href={withLang(`/${product.username}/${product.slug}/buy`, lang)} style={accent ? { background: accent } : undefined} className="flex h-14 items-center justify-center rounded-2xl bg-forest text-lg text-card">
+                {buyLabel}
+              </Link>
+            </div>
           ) : (
             <Link href={withLang(`/${product.username}/${product.slug}/${cta.href}`, lang)} style={accent ? { background: accent } : undefined} className="flex h-14 items-center justify-center rounded-2xl bg-forest text-lg text-card">
               {buyLabel}

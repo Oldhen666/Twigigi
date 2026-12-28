@@ -50,6 +50,7 @@ async function CheckoutScreen({ params }: { params: Promise<{ username: string }
             requireName: product.requireName,
             requirePhone: product.requirePhone,
             paymentMethods: product.paymentMethods,
+            pickupDepositCents: product.pickupDepositCents,
             cardPaymentUrl: product.cardPaymentUrl,
             interacEmail: product.interacEmail,
             interacQuestion: product.interacQuestion,

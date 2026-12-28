@@ -9,7 +9,7 @@ import { updateTag } from "next/cache";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { placeProblem, splitLocation } from "@/lib/places";
-import { cardLinkProblem, digitalPayMethods, interacEmailProblem, isCashMethod, isTransferMethod, methodLabel, methodsForFulfillment, parsePaymentMethods, paypalMeName, paypalMeProblem, safeEmail, sellerContactProblem, stripeConnectCountry, venmoUsernameFrom, venmoUsernameProblem } from "@/lib/payments";
+import { cardLinkProblem, cashDepositProblem, depositPayMethods, digitalPayMethods, interacEmailProblem, isCashMethod, isTransferMethod, lineDepositCents, methodLabel, methodsForFulfillment, parsePaymentMethods, paypalMeName, paypalMeProblem, safeEmail, sellerContactProblem, stripeConnectCountry, venmoUsernameFrom, venmoUsernameProblem } from "@/lib/payments";
 import { beginDigitalPaypalCheckout, beginPaypalBillingAgreement, createPlatformFeeCheckout, paypalBillingMessage, paypalCheckoutError, paypalConfigured } from "@/lib/paypal";
 import { plansFor, prepareRenewalBills } from "@/lib/seller-fees";
 import { activePlanQuote, digitalChangeMessage, digitalPublishMessage, snapshotPlatformFee } from "@/lib/digital-plans";
@@ -106,6 +106,7 @@ import {
   releaseStock,
   reserveStock,
   setOrderChoices,
+  setOrderDeposit,
   setOrderPaymentSnapshot,
   setOrderPlatformFee,
   setOrderStripeAccount,
@@ -123,6 +124,7 @@ import {
   sellerReviewOrder,
   acceptOrderProposal,
   confirmOrderPaymentReceived,
+  confirmOrderDepositReceived,
   confirmOrderPickupTime,
   confirmBuyerPickupTime,
   confirmCashHandover,
@@ -605,6 +607,7 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
   const deliveryFee = parseMoney(text(formData, "deliveryFee"));
   const shippingFee = parseMoney(text(formData, "shippingFee"));
   const freeShippingOver = parseMoney(text(formData, "freeShippingOver"));
+  const pickupDeposit = parseMoney(text(formData, "pickupDeposit"));
   const videoRaw = text(formData, "videoUrl").trim();
   const videoUrl = videoRaw ? cleanHttpUrl(videoRaw) : null;
 
@@ -635,6 +638,7 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
   if (deliveryRadius === "invalid") errors.deliveryRadiusKm = "Enter a radius in kilometres.";
   if (deliveryFee === "invalid") errors.deliveryFee = "Enter a delivery fee like 18 or 0.";
   if (shippingFee === "invalid") errors.shippingFee = "Enter a shipping fee like 20 or leave it blank.";
+  if (pickupDeposit === "invalid") errors.pickupDeposit = "Enter a deposit like 10 or 0.";
   if (videoRaw && !videoUrl) errors.videoUrl = "Enter a full http(s) video link.";
 
   const kept = formData
@@ -697,6 +701,8 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
   const payCountry = splitLocation(cta === "file" ? "" : location).country;
   let paymentMethods = cta === "file" ? [] : priced ? parsePaymentMethods(text(formData, "paymentMethods"), payCountry) : [];
   if (cta === "buy" && !pickupEnabled) paymentMethods = paymentMethods.filter((id) => !isCashMethod(id));
+  const cashOn = paymentMethods.some((id) => isCashMethod(id));
+  const pickupDepositCents = cashOn && typeof pickupDeposit === "number" ? pickupDeposit : 0;
   let cardPaymentUrl = text(formData, "cardPaymentUrl").trim().slice(0, 500);
   const interacEmail = text(formData, "interacEmail").trim().slice(0, 80);
   const interacQuestion = text(formData, "interacQuestion").trim().slice(0, 120);
@@ -735,6 +741,11 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
     }
     if ((shippingEnabled || deliveryEnabled) && !paymentMethods.some((id) => isTransferMethod(id))) {
       errors.paymentMethods = "Add a transfer method for delivery and shipping, such as Interac, PayPal, or Venmo.";
+    }
+    const depositProblem = cashDepositProblem(paymentMethods, pickupDepositCents);
+    if (depositProblem) errors.paymentMethods = depositProblem;
+    if (pickupDepositCents > 0 && typeof price === "number" && pickupDepositCents > price) {
+      errors.pickupDeposit = "Keep the deposit at or below the item price.";
     }
     const contactProblem = sellerContactProblem(sellerContactMode, sellerContact);
     if (contactProblem) errors.sellerContact = contactProblem;
@@ -908,6 +919,7 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
     pickupTime: text(formData, "pickupTime").trim().slice(0, 480),
     pickupLeadHours: lead.hours,
     paymentBufferHours: paymentBuffer.hours,
+    pickupDepositCents,
     deliveryEnabled,
     deliveryRadiusKm: deliveryEnabled && typeof deliveryRadius === "number" ? deliveryRadius : null,
     deliveryFeeCents: deliveryEnabled && typeof deliveryFee === "number" ? deliveryFee : null,
@@ -1728,6 +1740,13 @@ export async function placeOrder(_prev: FormState, formData: FormData): Promise<
   const shipping = amount - baseSubtotal;
   const tax = 0;
   const total = subtotal + shipping + tax;
+  const depositCents = !digital && parsed.data.fulfillment === "pickup" && isCashMethod(choice.payment)
+    ? lineDepositCents(product.pickupDepositCents, parsed.data.quantity, total)
+    : 0;
+  const depositMethod = text(formData, "depositMethod");
+  if (depositCents > 0 && !depositPayMethods(product.paymentMethods).some((id) => id === depositMethod)) {
+    return { fieldErrors: { paymentMethod: "Choose e-Transfer, PayPal, or Venmo to pay the deposit." } };
+  }
 
   if (!reserveStock(product.id, parsed.data.quantity)) return { error: "There aren't enough left." };
 
@@ -1759,11 +1778,12 @@ export async function placeOrder(_prev: FormState, formData: FormData): Promise<
       addons: addonLines,
     });
     setOrderChoices(orderId, choice.payment, choice.pickupWindow, instructions.note);
+    setOrderDeposit(orderId, depositCents, depositMethod);
     if (customImages.length > 0) setOrderCustomImages(orderId, customImages);
     if (personalization.snapshot) setOrderPersonalization(orderId, personalization.snapshot);
     setOrderPaymentSnapshot(
       orderId,
-      paymentSnapshot([digital ? { ...product, paymentMethods: digitalMethods, paypalMe: "" } : product], choice.payment),
+      paymentSnapshot([digital ? { ...product, paymentMethods: digitalMethods, paypalMe: "" } : product], depositCents > 0 ? depositMethod : choice.payment),
     );
     if (digital) {
       const plan = activePlanQuote(readDigitalSubscription(product.userId));
@@ -1772,7 +1792,7 @@ export async function placeOrder(_prev: FormState, formData: FormData): Promise<
       setOrderPlatformFee(orderId, { feeBps: fee.feeBps, feeCents: fee.feeCents, collected: fee.collected });
     }
     if (!digital) acceptPlacedOrder(orderId);
-    if (choice.payment === "interac") setInteracPrompt(orderId, product.interacQuestion, product.interacPassword);
+    if (choice.payment === "interac" || depositMethod === "interac") setInteracPrompt(orderId, product.interacQuestion, product.interacPassword);
     openInteraction({
       kind: "order",
       sourceId: orderId,
@@ -1808,10 +1828,13 @@ export async function placeOrder(_prev: FormState, formData: FormData): Promise<
       !digital && parsed.data.fulfillment !== "pickup" && parsed.data.address ? `Address: ${parsed.data.address}` : null,
       instructions.note ? `Delivery instructions: ${instructions.note}` : null,
       choice.payment ? `Payment: ${methodLabel(choice.payment)}` : null,
+      depositCents > 0 ? `Deposit: ${formatMoney(depositCents, product.currency)} by ${methodLabel(depositMethod)}` : null,
       `Total: ${formatMoney(total, product.currency)}`,
       order?.publicRef ? `Order: ${order.publicRef}` : null,
       digital
         ? "The buyer pays your PayPal or Stripe account. When the payment is confirmed, Twigigi emails the file."
+        : depositCents > 0
+          ? "The buyer pays the deposit first, then the rest in cash at pickup. Confirm the deposit after you see it, then confirm the cash at pickup."
         : isCashMethod(choice.payment)
           ? "The buyer pays cash at pickup. It stays unpaid until you confirm the cash. Cancel the order if you cannot fulfill it."
           : "The buyer pays you directly. Confirm the payment only after you see the money, then prepare pickup or shipping. Cancel the order if you cannot fulfill it.",
@@ -1827,7 +1850,9 @@ export async function placeOrder(_prev: FormState, formData: FormData): Promise<
       await notifyBuyer(placed, `Order placed: ${placed.productTitle}`, [
         `Order ${placed.publicRef || placed.productTitle} is placed.`,
         ...(parsed.data.fulfillment === "pickup" ? buyerPickupLines(choice.pickupWindow, product.paymentBufferHours, choice.payment) : []),
-        isCashMethod(choice.payment)
+        depositCents > 0
+          ? `Pay the ${formatMoney(depositCents, product.currency)} deposit first from the order page, then pay the rest in cash at pickup.`
+          : isCashMethod(choice.payment)
           ? "Pay the seller in cash when you pick it up. It stays unpaid until the seller confirms the cash."
           : "Pay the seller directly from the order page. Twigigi does not hold or guarantee the payment. Sending money before you receive the item is risky if you do not know the seller.",
       ]);
@@ -2143,6 +2168,16 @@ export async function placeCartOrder(_prev: FormState, formData: FormData): Prom
   const merchandise = prepared.reduce((sum, line) => sum + (line.selection.priceCents ?? 0) * line.quantity, 0);
   const shipping = cartFulfillmentCharge(merchandise, shipLines);
   const total = merchandise + shipping;
+  const depositCents = fulfillment === "pickup" && isCashMethod(choice.payment)
+    ? prepared.reduce((sum, line) => sum + lineDepositCents(line.product.pickupDepositCents, line.quantity, (line.selection.priceCents ?? 0) * line.quantity), 0)
+    : 0;
+  const depositMethod = text(formData, "depositMethod");
+  const sharedDepositMethods = prepared
+    .map((line) => depositPayMethods(line.product.paymentMethods))
+    .reduce((shared, list) => shared.filter((id) => list.includes(id)), depositPayMethods(prepared[0]?.product.paymentMethods ?? []));
+  if (depositCents > 0 && !sharedDepositMethods.some((id) => id === depositMethod)) {
+    return { fieldErrors: { paymentMethod: "Choose e-Transfer, PayPal, or Venmo to pay the deposit." } };
+  }
   const reserved: { id: string; quantity: number }[] = [];
   for (const line of prepared) {
     if (!reserveStock(line.product.id, line.quantity)) {
@@ -2190,9 +2225,10 @@ export async function placeCartOrder(_prev: FormState, formData: FormData): Prom
       lines: lines.length > 1 ? lines : [],
     });
     setOrderChoices(orderId, choice.payment, choice.pickupWindow, instructions.note, sellerNote.note);
-    setOrderPaymentSnapshot(orderId, paymentSnapshot(prepared.map((line) => line.product), choice.payment));
+    setOrderDeposit(orderId, depositCents, depositMethod);
+    setOrderPaymentSnapshot(orderId, paymentSnapshot(prepared.map((line) => line.product), depositCents > 0 ? depositMethod : choice.payment));
     acceptPlacedOrder(orderId);
-    if (choice.payment === "interac") {
+    if (choice.payment === "interac" || depositMethod === "interac") {
       const prompt = prepared.find((line) => line.product.interacQuestion || line.product.interacPassword)?.product;
       if (prompt) setInteracPrompt(orderId, prompt.interacQuestion, prompt.interacPassword);
     }
@@ -2233,11 +2269,14 @@ export async function placeCartOrder(_prev: FormState, formData: FormData): Prom
       instructions.note ? `Delivery instructions: ${instructions.note}` : null,
       sellerNote.note ? `Note to seller: ${sellerNote.note}` : null,
       choice.payment ? `Payment: ${methodLabel(choice.payment)}` : null,
+      depositCents > 0 ? `Deposit: ${formatMoney(depositCents, first.product.currency)} by ${methodLabel(depositMethod)}` : null,
       `Items: ${formatMoney(merchandise, first.product.currency)}`,
       `Shipping: ${shipping === 0 ? "Free" : formatMoney(shipping, first.product.currency)}`,
       `Total: ${formatMoney(total, first.product.currency)}`,
       order?.publicRef ? `Order: ${order.publicRef}` : null,
-      isCashMethod(choice.payment)
+      depositCents > 0
+        ? "The buyer pays the deposit first, then the rest in cash at pickup. Confirm the deposit after you see it, then confirm the cash at pickup."
+        : isCashMethod(choice.payment)
         ? "The buyer pays cash at pickup. It stays unpaid until you confirm the cash. Cancel the order if you cannot fulfill it."
         : "The buyer pays you directly. Confirm the payment only after you see the money, then prepare pickup or shipping. Cancel the order if you cannot fulfill it.",
       "",
@@ -2253,7 +2292,9 @@ export async function placeCartOrder(_prev: FormState, formData: FormData): Prom
       ...(fulfillment === "pickup"
         ? buyerPickupLines(choice.pickupWindow, prepared.reduce((max, line) => Math.max(max, line.product.paymentBufferHours), 0), choice.payment)
         : []),
-      isCashMethod(choice.payment)
+      depositCents > 0
+        ? `Pay the ${formatMoney(depositCents, first.product.currency)} deposit first from the order page, then pay the rest in cash at pickup.`
+        : isCashMethod(choice.payment)
         ? "Pay the seller in cash when you pick it up. It stays unpaid until the seller confirms the cash."
         : "Pay the seller directly from the order page. Twigigi does not hold or guarantee the payment. Sending money before you receive the item is risky if you do not know the seller.",
     ]);
@@ -2917,6 +2958,22 @@ export async function confirmPaymentAndHandover(_prev: FormState, formData: Form
   return { next: sent ? back : `${back}?mail=0` };
 }
 
+export async function confirmOrderDeposit(_prev: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireSeller();
+  const id = text(formData, "id");
+  const back = `/dashboard/orders/${id}`;
+  const existing = getOrder(id);
+  if (!existing || existing.depositCents < 1) return { next: back };
+  if (!confirmOrderDepositReceived(id, user.id)) return { next: back };
+  const order = getOrder(id);
+  if (!order) return { next: back };
+  const sent = await notifyBuyer(order, `Deposit confirmed: ${order.productTitle}`, [
+    `${order.displayName} confirmed the deposit for order ${order.publicRef}.`,
+    `Pay the remaining ${formatMoney(Math.max(0, (order.totalCents || order.amountCents) - order.depositCents), order.currency)} in cash at pickup.`,
+  ]);
+  return { next: sent ? back : `${back}?mail=0` };
+}
+
 export async function confirmOrderPayment(_prev: FormState, formData: FormData): Promise<FormState> {
   const user = await requireSeller();
   const id = text(formData, "id");
@@ -3035,7 +3092,9 @@ export async function buyerReportPayment(formData: FormData) {
   const product = getProductById(order.productId);
   const fulfillment = order.fulfillment === "delivery" || order.fulfillment === "shipping" ? order.fulfillment : "pickup";
   const methods = product && order.fulfillment !== "digital" ? methodsForFulfillment(product.paymentMethods, fulfillment) : [];
-  if (!methods.includes(method)) redirect(`${back}?pay=method`);
+  const depositMethods = product ? depositPayMethods(product.paymentMethods) : [];
+  const reportingDeposit = order.depositCents > 0 && isCashMethod(order.buyerPayment);
+  if (reportingDeposit ? !depositMethods.some((id) => id === method) : !methods.includes(method)) redirect(`${back}?pay=method`);
   if (method === "interac" && product) setInteracPrompt(id, product.interacQuestion, product.interacPassword);
   if (!recordBuyerPayment(id, method)) redirect(back);
   const seller = findUserById(order.sellerId);

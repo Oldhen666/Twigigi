@@ -21,7 +21,7 @@ import { buttonClass, ghostClass, inputClass, labelClass } from "@/components/ui
 import { categoryProblem } from "@/lib/categories";
 import { parseFileLinks } from "@/lib/files";
 import { PROVINCES, joinLocation, lookupCurrentPlace, placeProblem, splitLocation } from "@/lib/places";
-import { cardLinkProblem, interacEmailProblem, isTransferMethod, parsePaymentMethods, paypalMeProblem, safeEmail, sellerContactProblem, venmoUsernameProblem } from "@/lib/payments";
+import { cardLinkProblem, cashDepositProblem, interacEmailProblem, isTransferMethod, parsePaymentMethods, paypalMeProblem, safeEmail, sellerContactProblem, venmoUsernameProblem } from "@/lib/payments";
 import { descriptionPlain } from "@/lib/rich-text";
 import { digitalRightsDue } from "@/lib/copyright";
 import { FOLLOWUP_DRAFT_LINE } from "@/lib/quote-followup";
@@ -463,6 +463,18 @@ export function ProductForm({
       if (ships && !methods.some((id) => isTransferMethod(id))) {
         return "Add a transfer method for delivery and shipping, such as Interac, PayPal, or Venmo.";
       }
+      const depositRaw = fieldValue(form, "pickupDeposit").trim() || "0";
+      const depositCents = /^\d+(\.\d{1,2})?$/.test(depositRaw) ? Math.round(Number(depositRaw) * 100) : 0;
+      return cashDepositProblem(methods, depositCents);
+    }
+    if (name === "pickupDeposit") {
+      if (cta !== "buy") return null;
+      if (!value) return null;
+      if (!/^\d+(\.\d{1,2})?$/.test(value)) return "Enter a deposit like 10 or 0.";
+      const price = fieldValue(form, "price");
+      if (/^\d+(\.\d{1,2})?$/.test(price) && Math.round(Number(value) * 100) > Math.round(Number(price) * 100)) {
+        return "Keep the deposit at or below the item price.";
+      }
       return null;
     }
     if (name === "cardPaymentUrl") {
@@ -790,7 +802,7 @@ export function ProductForm({
     const form = formRef.current;
     if (!form || (cta !== "buy" && cta !== "file")) return false;
     const problems: Record<string, string> = {};
-    for (const key of ["paymentMethods", "cardPaymentUrl", "interacEmail", "venmoUsername", "paypalMe", "paypalEmail", "sellerContact", "shippingNote"]) {
+    for (const key of ["paymentMethods", "cardPaymentUrl", "interacEmail", "venmoUsername", "paypalMe", "paypalEmail", "sellerContact", "shippingNote", "pickupDeposit"]) {
       const problem = activeProblem(form, key);
       if (problem) problems[key] = problem;
     }

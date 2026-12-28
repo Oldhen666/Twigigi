@@ -19,7 +19,7 @@ import {
   type OwnerKind,
 } from "@/lib/ledger";
 import { MARKETPLACE_GMV_SQL, PLATFORM_REVENUE_SQL, SELLER_SALES_SQL, paymentFlowOf } from "@/lib/order-money";
-import { isCashMethod } from "@/lib/payments";
+import { isCashMethod, readPickupDeposit } from "@/lib/payments";
 import { listingPickupPlace, parsePickupChoice, parsePickupMessages, parsePickupOptions, paymentBufferHours, pickupLeadHours } from "@/lib/pickup";
 import { fulfillmentDone, orderCanComplete, paymentNeedsConfirm } from "@/lib/order-flow";
 import { readStoredFileLinks } from "@/lib/files";
@@ -320,6 +320,7 @@ function ensureColumns(database: DatabaseSync) {
   add("products", "pickup_time", "pickup_time TEXT NOT NULL DEFAULT ''");
   add("products", "pickup_lead_hours", "pickup_lead_hours INTEGER NOT NULL DEFAULT 0");
   add("products", "payment_buffer_hours", "payment_buffer_hours INTEGER NOT NULL DEFAULT 0");
+  add("products", "pickup_deposit_cents", "pickup_deposit_cents INTEGER NOT NULL DEFAULT 0");
   add("products", "onsite_enabled", "onsite_enabled INTEGER NOT NULL DEFAULT 0");
   add("products", "remote_enabled", "remote_enabled INTEGER NOT NULL DEFAULT 0");
   add("products", "at_location_enabled", "at_location_enabled INTEGER NOT NULL DEFAULT 0");
@@ -357,6 +358,9 @@ function ensureColumns(database: DatabaseSync) {
   addFileSentAt(database);
   add("orders", "lines_json", "lines_json TEXT NOT NULL DEFAULT '[]'");
   add("orders", "buyer_payment", "buyer_payment TEXT NOT NULL DEFAULT ''");
+  add("orders", "deposit_cents", "deposit_cents INTEGER NOT NULL DEFAULT 0");
+  add("orders", "deposit_method", "deposit_method TEXT NOT NULL DEFAULT ''");
+  add("orders", "deposit_status", "deposit_status TEXT NOT NULL DEFAULT ''");
   add("orders", "pickup_window", "pickup_window TEXT NOT NULL DEFAULT ''");
   add("orders", "pickup_confirmed_at", "pickup_confirmed_at TEXT");
   add("orders", "pickup_proposed_by", "pickup_proposed_by TEXT NOT NULL DEFAULT ''");
@@ -1110,6 +1114,7 @@ function mapProduct(row: Row): Product {
     pickupTime: str(row.pickup_time),
     pickupLeadHours: pickupLeadHours(row.pickup_lead_hours),
     paymentBufferHours: paymentBufferHours(row.payment_buffer_hours),
+    pickupDepositCents: readPickupDeposit(row.pickup_deposit_cents),
     deliveryEnabled: num(row.delivery_enabled) === 1,
     deliveryRadiusKm: nullableNum(row.delivery_radius_km),
     deliveryFeeCents: nullableNum(row.delivery_fee_cents),
@@ -1322,6 +1327,9 @@ function mapOrder(row: Row): OrderRecord {
     fulfillment,
     address: str(row.address),
     buyerPayment: str(row.buyer_payment),
+    depositCents: readPickupDeposit(row.deposit_cents),
+    depositMethod: str(row.deposit_method),
+    depositStatus: row.deposit_status === "paid" ? "paid" : row.deposit_status === "verifying" ? "verifying" : readPickupDeposit(row.deposit_cents) > 0 ? "unpaid" : "",
     pickupWindow: str(row.pickup_window),
     pickupConfirmedAt: row.pickup_confirmed_at ? str(row.pickup_confirmed_at) : null,
     pickupProposedBy: row.pickup_proposed_by === "seller" || row.pickup_proposed_by === "buyer" ? row.pickup_proposed_by : "",
@@ -2325,6 +2333,7 @@ export function insertProduct(id: string, userId: string, input: ProductInput) {
   writePickupLead(id, null, input.pickupLeadHours);
   writePaymentBuffer(id, null, input.paymentBufferHours);
   writeAddonsI18n(id, null, input);
+  writePickupDeposit(id, null, input.pickupDepositCents);
 }
 
 export function updateProduct(id: string, userId: string, input: ProductInput) {
@@ -2417,6 +2426,7 @@ export function updateProduct(id: string, userId: string, input: ProductInput) {
     writePickupLead(id, userId, input.pickupLeadHours);
     writePaymentBuffer(id, userId, input.paymentBufferHours);
     writeAddonsI18n(id, userId, input);
+    writePickupDeposit(id, userId, input.pickupDepositCents);
   }
   return result.changes > 0;
 }
@@ -2448,6 +2458,15 @@ function writePickupLead(id: string, userId: string | null, hours: number) {
     return;
   }
   db.prepare("UPDATE products SET pickup_lead_hours = ? WHERE id = ?").run(lead, id);
+}
+
+function writePickupDeposit(id: string, userId: string | null, cents: number) {
+  const deposit = readPickupDeposit(cents);
+  if (userId) {
+    db.prepare("UPDATE products SET pickup_deposit_cents = ? WHERE id = ? AND user_id = ?").run(deposit, id, userId);
+    return;
+  }
+  db.prepare("UPDATE products SET pickup_deposit_cents = ? WHERE id = ?").run(deposit, id);
 }
 
 export function setDeactivatesAt(id: string, userId: string, at: string | null) {
@@ -3679,6 +3698,23 @@ export function setOrderChoices(id: string, payment: string, pickupWindow: strin
   ).run(payment, pickupWindow, deliveryNote, buyerNote, pickupWindow, id);
 }
 
+export function setOrderDeposit(id: string, depositCents: number, depositMethod: string) {
+  const cents = readPickupDeposit(depositCents);
+  const method = cents > 0 ? depositMethod : "";
+  db.prepare(
+    `UPDATE orders SET deposit_cents = ?, deposit_method = ?, deposit_status = ? WHERE id = ?`,
+  ).run(cents, method, cents > 0 ? "unpaid" : "", id);
+}
+
+export function confirmOrderDepositReceived(id: string, sellerId: string) {
+  const order = getOrder(id);
+  if (!order || order.sellerId !== sellerId) return false;
+  if (order.depositCents < 1 || order.reviewState !== "accepted" || order.status === "canceled" || order.status === "fulfilled") return false;
+  if (order.depositStatus === "paid") return true;
+  const result = db.prepare(`UPDATE orders SET deposit_status = 'paid' WHERE id = ? AND seller_id = ?`).run(id, sellerId);
+  return result.changes > 0;
+}
+
 export function reserveStock(productId: string, quantity: number) {
   const row = one("SELECT quantity_available AS n FROM products WHERE id = ?", productId);
   if (!row) return false;
@@ -4825,6 +4861,12 @@ export function setBuyerPaymentMethod(id: string, method: string) {
 export function recordBuyerPayment(id: string, method: string) {
   const order = getOrder(id);
   if (!order || order.status === "canceled" || order.status === "fulfilled" || order.reviewState === "declined") return false;
+  if (order.depositCents > 0 && isCashMethod(order.buyerPayment)) {
+    if (order.depositStatus === "paid" || order.depositStatus === "verifying") return false;
+    if (order.depositMethod && order.depositMethod !== method) return false;
+    const result = db.prepare(`UPDATE orders SET deposit_status = 'verifying', deposit_method = ? WHERE id = ? AND deposit_status != 'paid'`).run(method, id);
+    return result.changes > 0;
+  }
   if (isCashMethod(method) || isCashMethod(order.buyerPayment)) return false;
   if (order.paymentStatus === "paid" || order.paymentStatus === "verifying" || order.status === "paid") return false;
   if (order.buyerPayment && order.buyerPayment !== method) return false;
@@ -4845,6 +4887,7 @@ export function markOrderFulfillment(
   if (order.fulfillment === "digital") return false;
   if (state === "ready" && order.fulfillment !== "pickup") return false;
   if (state === "ready" && isCashMethod(order.buyerPayment) && !order.pickupConfirmedAt) return false;
+  if (state === "ready" && order.depositCents > 0 && order.depositStatus !== "paid") return false;
   if (state === "sent" && !ships(order.fulfillment)) return false;
   const paid = order.paymentStatus === "paid" || order.status === "paid";
   if (paymentNeedsConfirm(order.buyerPayment) && !paid) return false;

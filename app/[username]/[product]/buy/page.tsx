@@ -130,6 +130,7 @@ async function BuyDetails({
               addons={product.cta === "buy" ? product.addons : []}
               lang={lang}
               fileFeeBps={product.cta === "file" ? activePlanQuote(readDigitalSubscription(product.userId))?.feeBps ?? 0 : 0}
+              pickupDepositCents={product.cta === "buy" ? product.pickupDepositCents : 0}
               payments={{
                 methods: fileMethods,
                 cardPaymentUrl: product.cta === "file" ? "" : product.cardPaymentUrl,

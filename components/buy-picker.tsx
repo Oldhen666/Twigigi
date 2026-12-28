@@ -185,22 +185,24 @@ export function BuyPicker({
           <span className="flex h-14 items-center justify-center rounded-2xl bg-paper-deep text-lg text-muted">
             {held ? "This file is not available" : soldOut ? "Sold out" : "Unavailable"}
           </span>
-        ) : cartPublicId && productId ? (
-          <button
-            type="button"
-            onClick={() => {
-              addCartItem(cartPublicId, { productId, variantKey: variantKey(selected), quantity }, Math.max(cap, 1));
-              window.location.assign(`/${username}/cart`);
-            }}
-            style={accent ? { background: accent } : undefined}
-            className="flex h-14 w-full items-center justify-center rounded-2xl bg-forest text-lg text-card"
-          >
-            {buttonLabel || "Buy now"}
-          </button>
         ) : (
-          <Link href={href} style={accent ? { background: accent } : undefined} className="flex h-14 items-center justify-center rounded-2xl bg-forest text-lg text-card">
-            {buttonLabel || "Buy now"}
-          </Link>
+          <div className="space-y-2">
+            {cartPublicId && productId ? (
+              <button
+                type="button"
+                onClick={() => {
+                  addCartItem(cartPublicId, { productId, variantKey: variantKey(selected), quantity }, Math.max(cap, 1));
+                  window.location.assign(`/${username}/cart`);
+                }}
+                className="flex h-14 w-full items-center justify-center rounded-2xl border border-line bg-card text-lg text-ink"
+              >
+                Add to cart
+              </button>
+            ) : null}
+            <Link href={href} style={accent ? { background: accent } : undefined} className="flex h-14 items-center justify-center rounded-2xl bg-forest text-lg text-card">
+              {buttonLabel || "Buy now"}
+            </Link>
+          </div>
         )}
         {note ? <p className="mt-2 text-center text-sm text-muted">{note}</p> : null}
       </div>

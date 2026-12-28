@@ -6,7 +6,7 @@ import { useKeepFormValues } from "@/components/keep-form-values";
 import type { FulfillmentOption } from "@/lib/format";
 import { formatFeeRate, platformOrderFeeCents } from "@/lib/digital-plans";
 import { formatMoney, shippingCharge } from "@/lib/format";
-import { methodsForFulfillment, isCashMethod } from "@/lib/payments";
+import { lineDepositCents, methodsForFulfillment, isCashMethod } from "@/lib/payments";
 import type { Cta, FormState, QuoteForm } from "@/lib/types";
 import type { ProductAddon } from "@/lib/addons";
 import { pick, ui, type Lang } from "@/lib/i18n";
@@ -42,6 +42,7 @@ export function CheckoutForm({
   initialQuantity = 1,
   maxQuantity,
   payments = null,
+  pickupDepositCents = 0,
   defaultName = "",
   defaultEmail = "",
   buyerUpload = false,
@@ -64,6 +65,7 @@ export function CheckoutForm({
   initialQuantity?: number;
   maxQuantity?: number;
   payments?: PayDetails | null;
+  pickupDepositCents?: number;
   defaultName?: string;
   defaultEmail?: string;
   buyerUpload?: boolean;
@@ -75,6 +77,7 @@ export function CheckoutForm({
   const [state, formAction, pending] = useActionState(action, {} as FormState);
   const [fulfillment, setFulfillment] = useState(options[0]?.id ?? "pickup");
   const [paymentMethod, setPaymentMethod] = useState("");
+  const [depositMethod, setDepositMethod] = useState("");
   const [pickupTime, setPickupTime] = useState("");
   const paying = mode === "buy" || mode === "file";
   const quantityCap = maxQuantity ?? (paying ? 20 : 99);
@@ -89,6 +92,7 @@ export function CheckoutForm({
     setQuantity(Math.min(Math.max(initialQuantity, 1), Math.max(quantityCap, 1)));
     setFulfillment(options[0]?.id ?? "pickup");
     setPaymentMethod("");
+    setDepositMethod("");
     setPickupTime("");
     setUploadKey((key) => key + 1);
     setHideErrors(true);
@@ -105,6 +109,7 @@ export function CheckoutForm({
   const label = mode === "file" ? "Continue to payment" : paying ? t.placeOrder : mode === "quote" ? (lang === "es" ? "Solicitar cotización" : "Request quote") : "Send message";
   const payFulfillment = mode === "file" || !(fulfillment === "delivery" || fulfillment === "shipping") ? "pickup" : fulfillment;
   const payMethods = payments ? methodsForFulfillment(payments.methods, payFulfillment) : [];
+  const depositCents = mode === "buy" && payFulfillment === "pickup" ? lineDepositCents(pickupDepositCents, quantity, total ?? 0) : 0;
   const methodKey = payMethods.join("|");
   useEffect(() => {
     setPaymentMethod((current) => (payMethods.length === 1 ? payMethods[0] : payMethods.includes(current) ? current : ""));
@@ -175,6 +180,10 @@ export function CheckoutForm({
       onSubmit={(event) => {
         setHideErrors(false);
         rememberForm(event.currentTarget);
+        if (mode === "buy" && isCashMethod(paymentMethod) && depositCents > 0 && !depositMethod) {
+          event.preventDefault();
+          return;
+        }
         if (mode === "buy" && paymentMethod && !riskSeen.current) {
           event.preventDefault();
           setRiskOpen(true);
@@ -355,19 +364,6 @@ export function CheckoutForm({
           ) : null}
         </>
       ) : null}
-      </div>
-
-      {config && step === "review" ? (
-        <div className="rounded-2xl border border-line bg-white p-4 text-sm leading-6">
-          {reviewLine ? <p>{reviewLine}</p> : null}
-          {config.fields.filter((field) => field.kind === "file").flatMap((field) => (fileNames[field.id] ?? []).map((name) => <p key={`${field.id}-${name}`}>{field.label}: {name}</p>))}
-          {config.fields.filter((field) => field.kind === "note" && answers[field.id]).map((field) => <p key={field.id}>{field.label}: {answers[field.id]}</p>)}
-          {config.fields.length > 0 ? <button type="button" className="mt-2 text-forest" onClick={() => setStep("personal")}>Edit personalization</button> : null}
-          {config.proof ? <p className="mt-3 text-muted">You’ll receive a proof to approve before we start making your item.</p> : null}
-        </div>
-      ) : null}
-
-      <div className={config && step !== "review" ? "hidden space-y-4" : "space-y-4"}>
       {(mode === "file" || mode === "buy") && payments ? (
         <PayChoice
           methods={payMethods}
@@ -384,9 +380,25 @@ export function CheckoutForm({
           error={fieldErrors?.paymentMethod}
           empty={needsTransfer ? "Delivery and shipping have to be paid by transfer first. This seller has not set one up." : ""}
           showPayLink={false}
+          depositCents={depositCents}
+          depositMethod={depositMethod}
+          onDepositMethod={setDepositMethod}
         />
       ) : null}
       {mode === "buy" && needsTransfer ? <p className="text-sm text-danger">Delivery and shipping have to be paid by transfer first. This seller has not set one up.</p> : null}
+      </div>
+
+      {config && step === "review" ? (
+        <div className="rounded-2xl border border-line bg-white p-4 text-sm leading-6">
+          {reviewLine ? <p>{reviewLine}</p> : null}
+          {config.fields.filter((field) => field.kind === "file").flatMap((field) => (fileNames[field.id] ?? []).map((name) => <p key={`${field.id}-${name}`}>{field.label}: {name}</p>))}
+          {config.fields.filter((field) => field.kind === "note" && answers[field.id]).map((field) => <p key={field.id}>{field.label}: {answers[field.id]}</p>)}
+          {config.fields.length > 0 ? <button type="button" className="mt-2 text-forest" onClick={() => setStep("personal")}>Edit personalization</button> : null}
+          {config.proof ? <p className="mt-3 text-muted">You’ll receive a proof to approve before we start making your item.</p> : null}
+        </div>
+      ) : null}
+
+      <div className={config && step !== "review" ? "hidden space-y-4" : "space-y-4"}>
       {mode === "file" ? <p className="text-sm text-muted">Next you pay the seller. The file is emailed as soon as the payment is confirmed.</p> : null}
 
       {mode === "quote" && quoteForm ? (
@@ -530,7 +542,7 @@ export function CheckoutForm({
           <div role="dialog" aria-modal="true" aria-labelledby="pay-risk-title" className="w-full max-w-md rounded-[28px] bg-card p-5" onClick={(event) => event.stopPropagation()}>
             <h2 id="pay-risk-title" className="font-serif text-3xl">Pay the seller directly</h2>
             <div className="mt-3">
-              <PaymentRiskNote cash={cashPay} />
+              <PaymentRiskNote cash={cashPay} deposit={cashPay && depositCents > 0} />
             </div>
             <div className="mt-5 flex gap-2">
               <button type="button" onClick={() => setRiskOpen(false)} className={`${ghostClass} flex-1`}>Back</button>

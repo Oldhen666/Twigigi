@@ -1,7 +1,7 @@
 import { ReloadForm } from "@/components/reload-form";
 import { PickupAgreementReminder, PickupOfferBuilder } from "@/components/pickup-arrangement";
 import { SellerPickupTime } from "@/components/seller-pickup-time";
-import { arrangePickupTime, completeOrder, confirmOrderPayment, confirmPaymentAndHandover, confirmPickupTime, leavePickupNote, markOrderProgress, reviewSellerOrder, rollbackOrder } from "@/lib/actions";
+import { arrangePickupTime, completeOrder, confirmOrderDeposit, confirmOrderPayment, confirmPaymentAndHandover, confirmPickupTime, leavePickupNote, markOrderProgress, reviewSellerOrder, rollbackOrder } from "@/lib/actions";
 import { formatDate, formatMoney } from "@/lib/format";
 import { formatPickupChoice } from "@/lib/pickup";
 import { isCashMethod, methodLabel } from "@/lib/payments";
@@ -23,12 +23,13 @@ export function SellerOrderFlow({
   pickupPlace?: string;
 }) {
   const paid = order.paymentStatus === "paid" || order.status === "paid" || order.status === "fulfilled";
+  const depositPending = order.depositCents > 0 && isCashMethod(order.buyerPayment) && order.depositStatus !== "paid";
   const prepaid = paymentNeedsConfirm(order.buyerPayment);
   const closed = order.status === "canceled" || order.status === "fulfilled" || order.reviewState === "declined";
   const reviewing = !closed && (order.reviewState === "requested" || order.reviewState === "changes");
   const confirmed = order.reviewState === "accepted" && !closed;
   const digital = order.fulfillment === "digital";
-  const canFulfill = confirmed && (!prepaid || paid) && !fulfillmentDone(order.fulfillmentState) && !digital;
+  const canFulfill = confirmed && (!prepaid || paid) && !depositPending && !fulfillmentDone(order.fulfillmentState) && !digital;
   const canComplete = orderCanComplete(order);
   const readyDate = order.readyAt ? Date.parse(order.readyAt) : NaN;
   const opensAt = Number.isFinite(readyDate) ? new Date(readyDate + ORDER_COMPLETE_DAYS * 24 * 60 * 60 * 1000).toISOString() : "";
@@ -89,9 +90,15 @@ export function SellerOrderFlow({
                 : digital
                 ? "Unpaid. PayPal or the card payment confirms it, then Twigigi emails the file."
                 : order.buyerPayment
-                  ? prepaid
+                  ? depositPending
+                    ? order.depositStatus === "verifying"
+                      ? "Buyer says they sent the deposit. Confirm only after you see the money."
+                      : `Deposit ${formatMoney(order.depositCents, order.currency)} first, then cash at pickup.`
+                    : prepaid
                     ? "Unpaid. The buyer has the payment details."
-                    : "Cash on pickup. Unpaid until you confirm the cash."
+                    : order.depositCents > 0
+                      ? "Deposit confirmed. Cash on pickup. Unpaid until you confirm the cash."
+                      : "Cash on pickup. Unpaid until you confirm the cash."
                   : "Waiting for the buyer to choose a way to pay."}
           </p>
           <p>
@@ -115,13 +122,19 @@ export function SellerOrderFlow({
               <p className="mt-1 text-muted">The buyer asked for this time. Confirm it when that time works.</p>
             </ReloadForm>
           ) : null}
+          {depositPending ? (
+            <ReloadForm action={confirmOrderDeposit}>
+              <input type="hidden" name="id" value={order.id} />
+              <button className={buttonClass}>Deposit received</button>
+            </ReloadForm>
+          ) : null}
           {prepaid && !paid && !digital ? (
             <ReloadForm action={confirmOrderPayment}>
               <input type="hidden" name="id" value={order.id} />
               <button className={buttonClass}>Payment received</button>
             </ReloadForm>
           ) : null}
-          {!prepaid && !paid ? (
+          {!prepaid && !paid && !depositPending ? (
             <ReloadForm action={confirmOrderPayment}>
               <input type="hidden" name="id" value={order.id} />
               <button className="text-forest">Cash received</button>
