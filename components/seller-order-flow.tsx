@@ -91,7 +91,9 @@ export function SellerOrderFlow({
                 ? "Unpaid. PayPal or the card payment confirms it, then Twigigi emails the file."
                 : order.buyerPayment
                   ? depositPending
-                    ? order.depositStatus === "verifying"
+                    ? order.depositMethod === "card"
+                      ? `Waiting for the ${formatMoney(order.depositCents, order.currency)} card deposit. Stripe confirms it automatically, then cash at pickup.`
+                      : order.depositStatus === "verifying"
                       ? "Buyer says they sent the deposit. Confirm only after you see the money."
                       : `Deposit ${formatMoney(order.depositCents, order.currency)} first, then cash at pickup.`
                     : prepaid
@@ -122,7 +124,7 @@ export function SellerOrderFlow({
               <p className="mt-1 text-muted">The buyer asked for this time. Confirm it when that time works.</p>
             </ReloadForm>
           ) : null}
-          {depositPending ? (
+          {depositPending && order.depositMethod !== "card" ? (
             <ReloadForm action={confirmOrderDeposit}>
               <input type="hidden" name="id" value={order.id} />
               <button className={buttonClass}>Deposit received</button>

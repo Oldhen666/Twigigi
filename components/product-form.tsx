@@ -465,7 +465,7 @@ export function ProductForm({
       }
       const depositRaw = fieldValue(form, "pickupDeposit").trim() || "0";
       const depositCents = /^\d+(\.\d{1,2})?$/.test(depositRaw) ? Math.round(Number(depositRaw) * 100) : 0;
-      return cashDepositProblem(methods, depositCents);
+      return cashDepositProblem(methods, depositCents, stripeReady);
     }
     if (name === "pickupDeposit") {
       if (cta !== "buy") return null;

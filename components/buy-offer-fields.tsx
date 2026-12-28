@@ -847,9 +847,9 @@ function PaymentChoices({
                     className={`${inputClass} pl-6`}
                   />
                 </div>
-                <span className="mt-1 block text-sm font-normal text-muted">0 keeps cash at pickup. Any other amount is paid first by e-Transfer, PayPal, or Venmo.</span>
-                {cashDepositProblem(methods, Math.round(Number(pickupDeposit || "0") * 100) || 0) ? (
-                  <span className="mt-1 block text-sm text-danger">{cashDepositProblem(methods, Math.round(Number(pickupDeposit || "0") * 100) || 0)}</span>
+                <span className="mt-1 block text-sm font-normal text-muted">0 keeps cash at pickup. Any other amount is paid first by e-Transfer, PayPal, Venmo, or credit card if you connect Stripe. Card deposits cost you about 2.9% + $0.30 per payment in Stripe fees; buyers are not charged extra.</span>
+                {cashDepositProblem(methods, Math.round(Number(pickupDeposit || "0") * 100) || 0, stripeReady) ? (
+                  <span className="mt-1 block text-sm text-danger">{cashDepositProblem(methods, Math.round(Number(pickupDeposit || "0") * 100) || 0, stripeReady)}</span>
                 ) : null}
               </Field>
             </div>

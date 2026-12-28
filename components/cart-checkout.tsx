@@ -48,6 +48,7 @@ export function CartCheckout({
   defaultName,
   defaultEmail,
   mode = "cart",
+  stripeReady = false,
 }: {
   publicId: string;
   username: string;
@@ -56,6 +57,7 @@ export function CartCheckout({
   defaultName: string;
   defaultEmail: string;
   mode?: "cart" | "checkout";
+  stripeReady?: boolean;
 }) {
   const router = useRouter();
   const [state, action, pending] = useActionState(placeCartOrder, {} as FormState);
@@ -315,6 +317,7 @@ export function CartCheckout({
           showPayLink={false}
           empty={needsTransfer ? "Delivery and shipping have to be paid by transfer first. This seller has not set one up." : "This seller has not added a way to pay."}
           depositCents={depositCents}
+          depositStripeReady={stripeReady}
           depositMethod={depositMethod}
           onDepositMethod={setDepositMethod}
         />

@@ -15,7 +15,7 @@ import { PersonalizationFacts } from "@/components/personalization-facts";
 import { ProofPanel } from "@/components/proof-panel";
 import { buttonClass } from "@/components/ui";
 import { ReloadForm } from "@/components/reload-form";
-import { acceptSellerChange, changeOrderPayment, confirmBuyerPickup, confirmReceipt, leavePickupNote, payDigitalFile, requestAnotherPickup } from "@/lib/actions";
+import { acceptSellerChange, changeDepositMethod, changeOrderPayment, confirmBuyerPickup, confirmReceipt, leavePickupNote, payDepositByCard, payDigitalFile, requestAnotherPickup } from "@/lib/actions";
 import { getCurrentUser } from "@/lib/auth";
 import { findUserById, getInteractionBySource, getOrder, getProductById, hasReview } from "@/lib/db";
 import { twigigiFileHeld } from "@/lib/copyright";
@@ -24,7 +24,7 @@ import { formatDate, formatMoney, orderHeading, pickupTimes } from "@/lib/format
 import { AnotherPickupTime, PickupAgreementReminder } from "@/components/pickup-arrangement";
 import { formatPickupChoice, formatClockMinutes, listingPickupPlace, parsePickupChoice, paymentDeadline } from "@/lib/pickup";
 import { buyerOrderCopy, buyerPlacement, fulfillmentDone } from "@/lib/order-flow";
-import { buyerPayUrl, digitalPayMethods, isCashMethod, methodLabel, methodsForFulfillment, safeEmail, safePhone } from "@/lib/payments";
+import { buyerPayUrl, depositPayMethods, digitalPayMethods, isCashMethod, methodLabel, methodsForFulfillment, safeEmail, safePhone } from "@/lib/payments";
 import { confirmStripeSession } from "@/lib/stripe";
 
 async function OrderView({
@@ -54,6 +54,11 @@ async function OrderView({
   const filePage = digital && paid && (order.fileLinks.length > 0 || Boolean(order.fileSentAt));
   const payFulfillment = order.fulfillment === "delivery" || order.fulfillment === "shipping" ? order.fulfillment : "pickup";
   const offeredPayments = !digital && product ? methodsForFulfillment(product.paymentMethods, payFulfillment) : [];
+  const depositStripeReady = Boolean(seller?.stripeChargesEnabled && seller.stripeAccountId);
+  const offeredDepositMethods = product ? depositPayMethods(product.paymentMethods, depositStripeReady) : [];
+  const depositMethods = order.depositMethod && !offeredDepositMethods.includes(order.depositMethod)
+    ? [order.depositMethod, ...offeredDepositMethods]
+    : offeredDepositMethods;
   const choosingPayment = query.pay === "choose" && !paid && !canceled && offeredPayments.length > 1;
   const otherPaymentHref = offeredPayments.length > 1 ? `/order/${order.id}?pay=choose` : "";
   const copy = buyerOrderCopy(order);
@@ -311,23 +316,56 @@ async function OrderView({
               </form>
             ) : null}
             {!choosingPayment && !paid && product && isCashMethod(order.buyerPayment) && order.depositCents > 0 && order.depositStatus !== "paid" ? (
-              <BuyerPay
-                orderId={order.id}
-                methods={[order.depositMethod || "interac"]}
-                cardPaymentUrl=""
-                interacEmail={product.interacEmail}
-                interacQuestion={order.interacQuestion || product.interacQuestion}
-                interacPassword={order.interacPassword || product.interacPassword}
-                venmoUsername={order.venmoUsername}
-                paypalMe={order.paypalMe}
-                amountCents={order.depositCents}
-                currency={order.currency}
-                orderNote={order.publicRef ? `Order ${order.publicRef} deposit` : "Deposit"}
-                orderRef={order.publicRef}
-                variant="sheet"
-                reported={order.depositStatus === "verifying"}
-                otherPaymentHref=""
-              />
+              <>
+                {query.canceled === "1" ? <p className="mt-4 text-sm text-clay">Card payment canceled. Your card was not charged. You can try again or pay another way.</p> : null}
+                {query.deposit === "error" ? <p className="mt-4 text-sm text-clay">Card checkout could not start. Try again or pay the deposit another way.</p> : null}
+                {order.depositMethod === "card" ? (
+                  <section className="mt-4 rounded-3xl border border-line bg-white px-4 py-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <h2 className="font-semibold">Pay the deposit</h2>
+                      <p className="text-sm text-muted">Credit card</p>
+                    </div>
+                    <p className="mt-3 text-sm leading-6">Pay the {formatMoney(order.depositCents, order.currency)} deposit by card now, then {formatMoney(Math.max(0, (order.totalCents || order.amountCents) - order.depositCents), order.currency)} in cash at pickup.</p>
+                    <form action={payDepositByCard} className="mt-4">
+                      <input type="hidden" name="id" value={order.id} />
+                      <button className={`${buttonClass} w-full`}>Pay {formatMoney(order.depositCents, order.currency)} by card</button>
+                    </form>
+                  </section>
+                ) : (
+                  <BuyerPay
+                    orderId={order.id}
+                    methods={[order.depositMethod || "interac"]}
+                    cardPaymentUrl=""
+                    interacEmail={product.interacEmail}
+                    interacQuestion={order.interacQuestion || product.interacQuestion}
+                    interacPassword={order.interacPassword || product.interacPassword}
+                    venmoUsername={order.venmoUsername}
+                    paypalMe={order.paypalMe}
+                    amountCents={order.depositCents}
+                    currency={order.currency}
+                    orderNote={order.publicRef ? `Order ${order.publicRef} deposit` : "Deposit"}
+                    orderRef={order.publicRef}
+                    variant="sheet"
+                    reported={order.depositStatus === "verifying"}
+                    otherPaymentHref=""
+                  />
+                )}
+                {depositMethods.length > 1 ? (
+                  <form action={changeDepositMethod} className="mt-4 rounded-3xl border border-line bg-white px-4 py-4">
+                    <h2 className="font-semibold">Pay the deposit another way</h2>
+                    <input type="hidden" name="id" value={order.id} />
+                    <div className="mt-4 space-y-2">
+                      {depositMethods.map((id) => (
+                        <label key={id} className="block rounded-2xl border border-line px-4 py-3">
+                          <input type="radio" name="method" value={id} defaultChecked={id === (order.depositMethod || "interac")} className="mr-2" />
+                          <span className="font-medium">{methodLabel(id)}</span>
+                        </label>
+                      ))}
+                    </div>
+                    <button className={`${buttonClass} mt-4 w-full`}>Continue</button>
+                  </form>
+                ) : null}
+              </>
             ) : null}
             {!choosingPayment && !paid && product && isCashMethod(order.buyerPayment) ? (
               <section className="mt-4 rounded-3xl border border-line bg-white px-4 py-4">

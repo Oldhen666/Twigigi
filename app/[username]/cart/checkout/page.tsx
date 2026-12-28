@@ -6,6 +6,7 @@ import { CartCheckout } from "@/components/cart-checkout";
 import { Stage } from "@/components/stage";
 import { getCurrentUser } from "@/lib/auth";
 import { filterLiveTwigs, getPublicSeller } from "@/lib/catalog";
+import { findUserById } from "@/lib/db";
 import { fulfillmentOptions } from "@/lib/format";
 import { sellerPath } from "@/lib/seller-route";
 
@@ -30,6 +31,7 @@ async function CheckoutScreen({ params }: { params: Promise<{ username: string }
         <p className="mt-2 text-sm text-muted">Choose how you want it and how you will pay the seller.</p>
         <CartCheckout
           mode="checkout"
+          stripeReady={Boolean(products[0] && findUserById(products[0].userId)?.stripeChargesEnabled)}
           publicId={seller.publicId}
           username={seller.username}
           sellerName={seller.displayName}

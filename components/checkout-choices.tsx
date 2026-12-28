@@ -53,6 +53,7 @@ export function PayChoice({
   depositCents = 0,
   depositMethod = "",
   onDepositMethod,
+  depositStripeReady = false,
 }: {
   methods: string[];
   selected: string;
@@ -71,6 +72,7 @@ export function PayChoice({
   depositCents?: number;
   depositMethod?: string;
   onDepositMethod?: (id: string) => void;
+  depositStripeReady?: boolean;
 }) {
   const cashDeposit = isCashMethod(selected) && depositCents > 0;
   const dueNow = cashDeposit ? depositCents : amountCents;
@@ -78,7 +80,7 @@ export function PayChoice({
   const venmo = payMethod === "venmo" ? venmoProfileUrl(venmoUsername) : "";
   const paypal = payMethod === "paypal" ? paypalMeUrl(paypalMe, { amountCents: dueNow, currency }) : "";
   const card = selected === "card" ? safeCardUrl(cardPaymentUrl) : "";
-  const prepaid = depositPayMethods(methods);
+  const prepaid = depositPayMethods(methods, depositStripeReady);
   const prepaidKey = prepaid.join("|");
   useEffect(() => {
     if (cashDeposit && prepaid.length > 0 && !prepaid.some((id) => id === depositMethod)) onDepositMethod?.(prepaid[0]);
@@ -110,12 +112,12 @@ export function PayChoice({
       {cashDeposit ? (
         <div className="mt-3 space-y-2">
           <p className="text-sm font-medium">Pay the deposit first</p>
-          {prepaid.length === 0 ? <p className="text-sm text-danger">This seller needs e-Transfer, PayPal, or Venmo to collect the deposit.</p> : null}
+          {prepaid.length === 0 ? <p className="text-sm text-danger">This seller needs e-Transfer, PayPal, Venmo, or Stripe card payments to collect the deposit.</p> : null}
           {prepaid.map((id) => (
             <label key={id} className={`block rounded-2xl border px-4 py-3 ${depositMethod === id ? "border-forest bg-moss" : "border-line"}`}>
               <input type="radio" name="depositMethod" value={id} checked={depositMethod === id} onChange={() => onDepositMethod?.(id)} className="mr-2" />
               <span className="font-medium">{methodLabel(id)}</span>
-              <span className="mt-1 block pl-6 text-sm text-muted">{formatMoney(depositCents, currency)}</span>
+              <span className="mt-1 block pl-6 text-sm text-muted">{formatMoney(depositCents, currency)}{id === "card" ? " · Pay by card now" : ""}</span>
             </label>
           ))}
         </div>

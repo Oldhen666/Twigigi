@@ -23,6 +23,7 @@ type PayDetails = {
   interacPassword?: string;
   venmoUsername: string;
   paypalMe?: string;
+  stripeReady?: boolean;
 };
 
 type Action = (state: FormState, formData: FormData) => Promise<FormState>;
@@ -385,6 +386,7 @@ export function CheckoutForm({
           empty={needsTransfer ? "Delivery and shipping have to be paid by transfer first. This seller has not set one up." : ""}
           showPayLink={false}
           depositCents={depositCents}
+          depositStripeReady={Boolean(payments.stripeReady)}
           depositMethod={depositMethod}
           onDepositMethod={(id) => { setDepositMethod(id); setDepositError(""); }}
         />

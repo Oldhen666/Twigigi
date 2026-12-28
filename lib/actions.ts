@@ -107,6 +107,7 @@ import {
   reserveStock,
   setOrderChoices,
   setOrderDeposit,
+  setOrderDepositMethod,
   setOrderPaymentSnapshot,
   setOrderPlatformFee,
   setOrderStripeAccount,
@@ -214,7 +215,7 @@ import { isBillingMethod, listingFeeCents, listingFeeCurrency, listingStillPaid,
 import { BILLING_CONSENT_VERSION, cardCanRenew } from "@/lib/billing-auth";
 import { normalizeQuoteForm } from "@/lib/quote-form";
 import { quotePriceFromForm } from "@/lib/quote-price";
-import { cancelFeeIntent, createBillingSetupSession, createDigitalStripeCheckout, createStripeConnectLink, createStripePayoutLink, getStripe, publicStripeError, retrieveFeeIntent } from "@/lib/stripe";
+import { cancelFeeIntent, createBillingSetupSession, createDepositStripeCheckout, createDigitalStripeCheckout, createStripeConnectLink, createStripePayoutLink, getStripe, publicStripeError, retrieveFeeIntent } from "@/lib/stripe";
 import { DIGITAL_FILE_CATEGORY, categoryProblem, resolveCategory } from "@/lib/categories";
 import { readBuyOffer, resolveSelection } from "@/lib/variants";
 import { salePriceProblem } from "@/lib/sale-price";
@@ -742,7 +743,8 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
     if ((shippingEnabled || deliveryEnabled) && !paymentMethods.some((id) => isTransferMethod(id))) {
       errors.paymentMethods = "Add a transfer method for delivery and shipping, such as Interac, PayPal, or Venmo.";
     }
-    const depositProblem = cashDepositProblem(paymentMethods, pickupDepositCents);
+    const depositOwner = existing ? findUserById(existing.userId) : await getCurrentUser();
+    const depositProblem = cashDepositProblem(paymentMethods, pickupDepositCents, Boolean(depositOwner?.stripeChargesEnabled));
     if (depositProblem) errors.paymentMethods = depositProblem;
     if (pickupDepositCents > 0 && typeof price === "number" && pickupDepositCents > price) {
       errors.pickupDeposit = "Keep the deposit at or below the item price.";
@@ -1713,7 +1715,7 @@ export async function placeOrder(_prev: FormState, formData: FormData): Promise<
       return { fieldErrors: { address: "Enter an address for delivery or shipping." } };
     }
   }
-  const sellerUser = digital ? findUserById(product.userId) : null;
+  const sellerUser = findUserById(product.userId);
   const digitalMethods = digital ? digitalPayMethods({ paypalEmail: product.paypalEmail, stripeReady: Boolean(sellerUser?.stripeChargesEnabled) }) : [];
   if (digital && digitalMethods.length === 0) return { error: "This seller has not added a way to pay." };
   const payFulfillment = parsed.data.fulfillment === "delivery" || parsed.data.fulfillment === "shipping" ? parsed.data.fulfillment : "pickup";
@@ -1744,8 +1746,9 @@ export async function placeOrder(_prev: FormState, formData: FormData): Promise<
     ? lineDepositCents(product.pickupDepositCents, parsed.data.quantity, total)
     : 0;
   const depositMethod = text(formData, "depositMethod");
-  if (depositCents > 0 && !depositPayMethods(product.paymentMethods).some((id) => id === depositMethod)) {
-    return { fieldErrors: { paymentMethod: "Choose e-Transfer, PayPal, or Venmo to pay the deposit." } };
+  const depositStripeReady = Boolean(getStripe() && sellerUser?.stripeChargesEnabled && sellerUser.stripeAccountId);
+  if (depositCents > 0 && !depositPayMethods(product.paymentMethods, depositStripeReady).some((id) => id === depositMethod)) {
+    return { fieldErrors: { paymentMethod: "Choose e-Transfer, PayPal, Venmo, or credit card to pay the deposit." } };
   }
 
   if (!reserveStock(product.id, parsed.data.quantity)) return { error: "There aren't enough left." };
@@ -1834,7 +1837,9 @@ export async function placeOrder(_prev: FormState, formData: FormData): Promise<
       digital
         ? "The buyer pays your PayPal or Stripe account. When the payment is confirmed, Twigigi emails the file."
         : depositCents > 0
-          ? "The buyer pays the deposit first, then the rest in cash at pickup. Confirm the deposit after you see it, then confirm the cash at pickup."
+          ? depositMethod === "card"
+            ? "The buyer pays the deposit by card through Stripe (about 2.9% + $0.30 in fees comes out of your payout), then the rest in cash at pickup. Stripe confirms the deposit automatically."
+            : "The buyer pays the deposit first, then the rest in cash at pickup. Confirm the deposit after you see it, then confirm the cash at pickup."
         : isCashMethod(choice.payment)
           ? "The buyer pays cash at pickup. It stays unpaid until you confirm the cash. Cancel the order if you cannot fulfill it."
           : "The buyer pays you directly. Confirm the payment only after you see the money, then prepare pickup or shipping. Cancel the order if you cannot fulfill it.",
@@ -1894,7 +1899,69 @@ export async function placeOrder(_prev: FormState, formData: FormData): Promise<
     redirect(approveUrl);
   }
 
+  if (depositCents > 0 && depositMethod === "card") {
+    try {
+      const url = await depositStripeUrl(orderId);
+      if (url) redirect(url);
+    } catch (error) {
+      unstable_rethrow(error);
+    }
+    redirect(`/order/${orderId}?deposit=error`);
+  }
+
   redirect(`/order/${orderId}`);
+}
+
+async function depositStripeUrl(orderId: string) {
+  const order = getOrder(orderId);
+  if (!order || order.depositCents < 1 || order.depositStatus === "paid") return "";
+  const seller = findUserById(order.sellerId);
+  if (!getStripe() || !seller?.stripeChargesEnabled || !seller.stripeAccountId) return "";
+  setOrderStripeAccount(orderId, seller.stripeAccountId);
+  const session = await createDepositStripeCheckout({
+    orderId,
+    amountCents: order.depositCents,
+    currency: order.currency,
+    itemName: order.productTitle,
+    buyerEmail: order.email,
+    accountId: seller.stripeAccountId,
+  });
+  return session.url;
+}
+
+export async function payDepositByCard(formData: FormData) {
+  const id = text(formData, "id");
+  const back = `/order/${id}`;
+  const order = getOrder(id);
+  if (!order || order.depositCents < 1 || !isCashMethod(order.buyerPayment)) redirect("/orders");
+  if (order.depositStatus === "paid" || order.status === "canceled" || order.status === "fulfilled") redirect(back);
+  try {
+    setOrderDepositMethod(id, "card");
+    const url = await depositStripeUrl(id);
+    if (!url) redirect(`${back}?deposit=error`);
+    redirect(url);
+  } catch (error) {
+    unstable_rethrow(error);
+    redirect(`${back}?deposit=error`);
+  }
+}
+
+export async function changeDepositMethod(formData: FormData) {
+  const id = text(formData, "id");
+  const method = text(formData, "method");
+  const back = `/order/${id}`;
+  const order = getOrder(id);
+  if (!order || order.depositCents < 1 || !isCashMethod(order.buyerPayment)) redirect("/orders");
+  if (order.depositStatus === "paid" || order.status === "canceled" || order.status === "fulfilled") redirect(back);
+  const product = getProductById(order.productId);
+  const seller = findUserById(order.sellerId);
+  const stripeReady = Boolean(getStripe() && seller?.stripeChargesEnabled && seller.stripeAccountId);
+  const methods = product ? depositPayMethods(product.paymentMethods, stripeReady) : [];
+  if (!product || !methods.includes(method)) redirect(back);
+  if (!setOrderDepositMethod(id, method)) redirect(back);
+  setOrderPaymentSnapshot(id, paymentSnapshot([product], method));
+  if (method === "interac") setInteracPrompt(id, product.interacQuestion, product.interacPassword);
+  redirect(back);
 }
 
 export async function payDigitalFile(formData: FormData) {
@@ -2172,11 +2239,13 @@ export async function placeCartOrder(_prev: FormState, formData: FormData): Prom
     ? prepared.reduce((sum, line) => sum + lineDepositCents(line.product.pickupDepositCents, line.quantity, (line.selection.priceCents ?? 0) * line.quantity), 0)
     : 0;
   const depositMethod = text(formData, "depositMethod");
+  const cartSeller = findUserById(prepared[0].product.userId);
+  const cartStripeReady = Boolean(getStripe() && cartSeller?.stripeChargesEnabled && cartSeller.stripeAccountId);
   const sharedDepositMethods = prepared
-    .map((line) => depositPayMethods(line.product.paymentMethods))
-    .reduce((shared, list) => shared.filter((id) => list.includes(id)), depositPayMethods(prepared[0]?.product.paymentMethods ?? []));
+    .map((line) => depositPayMethods(line.product.paymentMethods, cartStripeReady))
+    .reduce((shared, list) => shared.filter((id) => list.includes(id)), depositPayMethods(prepared[0]?.product.paymentMethods ?? [], cartStripeReady));
   if (depositCents > 0 && !sharedDepositMethods.some((id) => id === depositMethod)) {
-    return { fieldErrors: { paymentMethod: "Choose e-Transfer, PayPal, or Venmo to pay the deposit." } };
+    return { fieldErrors: { paymentMethod: "Choose e-Transfer, PayPal, Venmo, or credit card to pay the deposit." } };
   }
   const reserved: { id: string; quantity: number }[] = [];
   for (const line of prepared) {
@@ -2275,7 +2344,9 @@ export async function placeCartOrder(_prev: FormState, formData: FormData): Prom
       `Total: ${formatMoney(total, first.product.currency)}`,
       order?.publicRef ? `Order: ${order.publicRef}` : null,
       depositCents > 0
-        ? "The buyer pays the deposit first, then the rest in cash at pickup. Confirm the deposit after you see it, then confirm the cash at pickup."
+        ? depositMethod === "card"
+          ? "The buyer pays the deposit by card through Stripe (about 2.9% + $0.30 in fees comes out of your payout), then the rest in cash at pickup. Stripe confirms the deposit automatically."
+          : "The buyer pays the deposit first, then the rest in cash at pickup. Confirm the deposit after you see it, then confirm the cash at pickup."
         : isCashMethod(choice.payment)
         ? "The buyer pays cash at pickup. It stays unpaid until you confirm the cash. Cancel the order if you cannot fulfill it."
         : "The buyer pays you directly. Confirm the payment only after you see the money, then prepare pickup or shipping. Cancel the order if you cannot fulfill it.",
@@ -2298,6 +2369,16 @@ export async function placeCartOrder(_prev: FormState, formData: FormData): Prom
         ? "Pay the seller in cash when you pick it up. It stays unpaid until the seller confirms the cash."
         : "Pay the seller directly from the order page. Twigigi does not hold or guarantee the payment. Sending money before you receive the item is risky if you do not know the seller.",
     ]);
+  }
+
+  if (depositCents > 0 && depositMethod === "card") {
+    try {
+      const url = await depositStripeUrl(orderId);
+      if (url) redirect(url);
+    } catch (error) {
+      unstable_rethrow(error);
+    }
+    redirect(`/order/${orderId}?deposit=error`);
   }
 
   redirect(`/order/${orderId}`);
@@ -3092,8 +3173,10 @@ export async function buyerReportPayment(formData: FormData) {
   const product = getProductById(order.productId);
   const fulfillment = order.fulfillment === "delivery" || order.fulfillment === "shipping" ? order.fulfillment : "pickup";
   const methods = product && order.fulfillment !== "digital" ? methodsForFulfillment(product.paymentMethods, fulfillment) : [];
-  const depositMethods = product ? depositPayMethods(product.paymentMethods) : [];
+  const reportSeller = findUserById(order.sellerId);
+  const depositMethods = product ? depositPayMethods(product.paymentMethods, Boolean(getStripe() && reportSeller?.stripeChargesEnabled)) : [];
   const reportingDeposit = order.depositCents > 0 && isCashMethod(order.buyerPayment);
+  if (reportingDeposit && method === "card") redirect(back);
   if (reportingDeposit ? !depositMethods.some((id) => id === method) : !methods.includes(method)) redirect(`${back}?pay=method`);
   if (method === "interac" && product) setInteracPrompt(id, product.interacQuestion, product.interacPassword);
   if (!recordBuyerPayment(id, method)) redirect(back);

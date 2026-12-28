@@ -1,9 +1,9 @@
 import Stripe from "stripe";
 import { BILLING_CONSENT_VERSION, type IntentStatus, setupAuthorization } from "@/lib/billing-auth";
-import { getOrder, markOrderPaid } from "@/lib/db";
+import { getOrder, markOrderDepositPaid, markOrderPaid } from "@/lib/db";
 import { deliverPaidFile, fulfillStripeDigitalOrder } from "@/lib/file-delivery";
 import { appUrl } from "@/lib/format";
-import { stripeConnectUrls } from "@/lib/payments";
+import { depositCheckoutParams, stripeConnectUrls } from "@/lib/payments";
 
 export function getStripe() {
   const key = process.env.STRIPE_SECRET_KEY;
@@ -366,6 +366,24 @@ export async function createDigitalStripeCheckout(input: {
   return { id: session.id, url: session.url };
 }
 
+export async function createDepositStripeCheckout(input: {
+  orderId: string;
+  amountCents: number;
+  currency: string;
+  itemName: string;
+  buyerEmail: string;
+  accountId: string;
+}) {
+  const stripe = getStripe();
+  if (!stripe) throw new Error("Stripe is not configured");
+  const session = await stripe.checkout.sessions.create(
+    depositCheckoutParams({ ...input, origin: appUrl() }),
+    { stripeAccount: input.accountId },
+  );
+  if (!session.url) throw new Error("Stripe did not return a payment page");
+  return { id: session.id, url: session.url };
+}
+
 export async function confirmStripeSession(orderId: string, sessionId: string) {
   const stripe = getStripe();
   if (!stripe) return;
@@ -377,6 +395,13 @@ export async function confirmStripeSession(orderId: string, sessionId: string) {
     if (session.metadata?.orderId !== orderId || session.payment_status !== "paid") return;
     const intent = session.payment_intent;
     const paymentId = typeof intent === "string" ? intent : session.id;
+    if (session.metadata?.purpose === "pickup_deposit") {
+      if (!order || order.depositCents < 1) return;
+      if ((session.amount_total ?? 0) !== order.depositCents) return;
+      if ((session.currency || "").toUpperCase() !== order.currency.toUpperCase()) return;
+      markOrderDepositPaid(orderId, session.id, paymentId);
+      return;
+    }
     if (session.metadata?.purpose === "digital_file") {
       await fulfillStripeDigitalOrder(orderId, {
         amountCents: session.amount_total ?? 0,

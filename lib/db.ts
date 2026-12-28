@@ -3706,6 +3706,29 @@ export function setOrderDeposit(id: string, depositCents: number, depositMethod:
   ).run(cents, method, cents > 0 ? "unpaid" : "", id);
 }
 
+export function setOrderDepositMethod(id: string, method: string) {
+  const order = getOrder(id);
+  if (!order || order.depositCents < 1 || order.depositStatus === "paid") return false;
+  if (order.status === "canceled" || order.status === "fulfilled") return false;
+  const result = db.prepare(
+    `UPDATE orders SET deposit_method = ?, deposit_status = 'unpaid' WHERE id = ? AND deposit_status != 'paid'`,
+  ).run(method, id);
+  return result.changes > 0;
+}
+
+export function markOrderDepositPaid(id: string, sessionId: string, paymentId = "") {
+  const order = getOrder(id);
+  if (!order || order.depositCents < 1) return false;
+  if (order.status === "canceled" || order.status === "fulfilled") return false;
+  if (order.depositStatus === "paid") return true;
+  const result = db.prepare(
+    `UPDATE orders SET deposit_status = 'paid', deposit_method = 'card', stripe_session_id = ?
+     WHERE id = ? AND deposit_status != 'paid'`,
+  ).run(sessionId, id);
+  void paymentId;
+  return result.changes > 0;
+}
+
 export function confirmOrderDepositReceived(id: string, sellerId: string) {
   const order = getOrder(id);
   if (!order || order.sellerId !== sellerId) return false;
@@ -4862,6 +4885,7 @@ export function recordBuyerPayment(id: string, method: string) {
   const order = getOrder(id);
   if (!order || order.status === "canceled" || order.status === "fulfilled" || order.reviewState === "declined") return false;
   if (order.depositCents > 0 && isCashMethod(order.buyerPayment)) {
+    if (method === "card") return false;
     if (order.depositStatus === "paid" || order.depositStatus === "verifying") return false;
     if (order.depositMethod && order.depositMethod !== method) return false;
     const result = db.prepare(`UPDATE orders SET deposit_status = 'verifying', deposit_method = ? WHERE id = ? AND deposit_status != 'paid'`).run(method, id);

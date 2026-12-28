@@ -72,17 +72,47 @@ export function methodsForFulfillment(methods: string[], fulfillment: "pickup" |
   return methods.filter((id) => isTransferMethod(id));
 }
 
-export function depositPayMethods(methods: string[]) {
-  return methods.filter((id) => id === "interac" || id === "paypal" || id === "venmo");
+export function depositPayMethods(methods: string[], stripeReady = false) {
+  const transfer = methods.filter((id) => id === "interac" || id === "paypal" || id === "venmo");
+  return stripeReady ? [...transfer, "card"] : transfer;
 }
 
-export function cashDepositProblem(methods: string[], depositCents: number) {
+export function cashDepositProblem(methods: string[], depositCents: number, stripeReady = false) {
   if (depositCents <= 0) return null;
   if (!methods.some((id) => isCashMethod(id))) return null;
-  if (depositPayMethods(methods).length === 0) {
-    return "Turn on Interac e-Transfer, PayPal, or Venmo so buyers can pay the deposit first.";
+  if (depositPayMethods(methods, stripeReady).length === 0) {
+    return "Turn on Interac e-Transfer, PayPal, or Venmo, or connect Stripe, so buyers can pay the deposit first.";
   }
   return null;
+}
+
+export function depositCheckoutParams(input: {
+  orderId: string;
+  amountCents: number;
+  currency: string;
+  itemName: string;
+  buyerEmail: string;
+  origin: string;
+}) {
+  return {
+    mode: "payment" as const,
+    payment_method_types: ["card" as const],
+    customer_email: input.buyerEmail,
+    line_items: [
+      {
+        quantity: 1,
+        price_data: {
+          currency: input.currency === "USD" ? "usd" : "cad",
+          unit_amount: input.amountCents,
+          product_data: { name: `Deposit — ${input.itemName.replace(/\s+/g, " ").trim().slice(0, 100) || "Pickup order"}` },
+        },
+      },
+    ],
+    metadata: { orderId: input.orderId, purpose: "pickup_deposit" },
+    payment_intent_data: { metadata: { orderId: input.orderId, purpose: "pickup_deposit" } },
+    success_url: `${input.origin}/order/${input.orderId}?session_id={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${input.origin}/order/${input.orderId}?canceled=1`,
+  };
 }
 
 export function lineDepositCents(depositCents: number, quantity: number, lineTotal: number) {

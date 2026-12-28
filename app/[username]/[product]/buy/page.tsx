@@ -63,7 +63,7 @@ async function BuyDetails({
   const cap = product.quantityAvailable == null ? 20 : Math.min(20, product.quantityAvailable);
   const initialQuantity = Number.isInteger(requested) ? Math.min(Math.max(requested, 1), Math.max(cap, 1)) : 1;
   const account = await getCurrentUser();
-  const fileSeller = product.cta === "file" ? findUserById(product.userId) : null;
+  const fileSeller = findUserById(product.userId);
   if (product.cta === "file" && twigigiFileHeld(product, fileSeller)) {
     return (
       <Stage>
@@ -139,6 +139,7 @@ async function BuyDetails({
                 interacPassword: product.interacPassword,
                 venmoUsername: product.venmoUsername,
                 paypalMe: product.cta === "file" ? "" : product.paypalMe,
+                stripeReady: product.cta === "buy" && Boolean(fileSeller?.stripeChargesEnabled),
               }}
             />
           </div>

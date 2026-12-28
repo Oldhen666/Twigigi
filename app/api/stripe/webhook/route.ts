@@ -1,6 +1,6 @@
 import { BILLING_CONSENT_VERSION } from "@/lib/billing-auth";
 import { deliverBillingNotices } from "@/lib/billing-mail";
-import { confirmProviderPayment, holdSellerCollection, markCardActionRequired, markOrderPaid, saveCardAuthorization } from "@/lib/db";
+import { confirmProviderPayment, getOrder, holdSellerCollection, markCardActionRequired, markOrderDepositPaid, markOrderPaid, saveCardAuthorization } from "@/lib/db";
 import { deliverPaidFile, fulfillStripeDigitalOrder } from "@/lib/file-delivery";
 import { billingSetupCustomer, billingSetupFromIntent, constructStripeEvent, getStripe, stripeWebhookSecrets, type SetupVerdict } from "@/lib/stripe";
 
@@ -61,13 +61,19 @@ export async function POST(request: Request) {
         }
       }
       const orderId = session.metadata?.orderId;
-      if (orderId && session.payment_status === "paid" && session.metadata?.purpose === "digital_file") {
+      if (orderId && session.payment_status === "paid" && session.metadata?.purpose === "pickup_deposit") {
+        const order = getOrder(orderId);
+        if (order && order.depositCents > 0 && (session.amount_total ?? 0) === order.depositCents
+          && (session.currency || "").toUpperCase() === order.currency.toUpperCase()) {
+          markOrderDepositPaid(orderId, session.id, transactionId);
+        }
+      } else if (orderId && session.payment_status === "paid" && session.metadata?.purpose === "digital_file") {
         await fulfillStripeDigitalOrder(orderId, {
           amountCents: session.amount_total ?? 0,
           currency: (session.currency || "").toUpperCase(),
           paymentId: transactionId,
         });
-      } else if (orderId && session.payment_status === "paid" && purpose !== "twigigi_fees" && purpose !== "twig" && purpose !== "billing_setup") {
+      } else if (orderId && session.payment_status === "paid" && purpose !== "twigigi_fees" && purpose !== "twig" && purpose !== "billing_setup" && purpose !== "pickup_deposit") {
         if (markOrderPaid(orderId, session.id, transactionId)) await deliverPaidFile(orderId);
       }
     }
