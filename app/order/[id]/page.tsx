@@ -80,6 +80,8 @@ async function OrderView({
     ? "/orders"
     : `/signup?email=${encodeURIComponent(order.email)}&next=${encodeURIComponent("/orders")}`;
   const contact = sellerContact(product, seller?.email ?? "", digital);
+  const shopHref = seller?.username ? `/${seller.username}` : "/";
+  const depositUnpaid = !paid && Boolean(product) && isCashMethod(order.buyerPayment) && order.depositCents > 0 && order.depositStatus !== "paid";
   const placement = !canceled && order.reviewState !== "changes" && (digital || order.buyerPayment) ? buyerPlacement(order) : null;
   const showPlaced = Boolean(placement);
   const title = placement?.title ?? copy.title;
@@ -171,6 +173,7 @@ async function OrderView({
   return (
     <Stage>
       <div className={showPlaced ? "px-4 py-6" : "bg-card px-5 py-8 sm:rounded-[28px] sm:px-6"}>
+        <Link href={shopHref} className="mb-4 inline-block text-sm text-muted">← Back to shop</Link>
         {bufferBanner ? (
           <p role="alert" className={`mb-4 rounded-2xl px-4 py-3 text-sm font-medium leading-6 ${bufferBanner.tone}`}>{bufferBanner.text}</p>
         ) : null}
@@ -231,6 +234,7 @@ async function OrderView({
                       <p className="text-sm text-muted">Credit card</p>
                     </div>
                     <p className="mt-3 text-sm leading-6">Pay the {formatMoney(order.depositCents, order.currency)} deposit by card now, then {formatMoney(Math.max(0, (order.totalCents || order.amountCents) - order.depositCents), order.currency)} in cash at pickup.</p>
+                    <p className="mt-2 text-sm text-muted">The deposit is not refunded if you don&apos;t show up.</p>
                     <form action={payDepositByCard} className="mt-4">
                       <input type="hidden" name="id" value={order.id} />
                       <button className={`${buttonClass} w-full`}>Pay {formatMoney(order.depositCents, order.currency)} by card</button>
@@ -255,24 +259,29 @@ async function OrderView({
                     otherPaymentHref=""
                   />
                 )}
+                {order.depositMethod !== "card" ? (
+                  <p className="mt-3 px-1 text-sm text-muted">Then {formatMoney(Math.max(0, (order.totalCents || order.amountCents) - order.depositCents), order.currency)} in cash at pickup. The deposit is not refunded if you don&apos;t show up.</p>
+                ) : null}
                 {depositMethods.length > 1 ? (
-                  <form action={changeDepositMethod} className="mt-4 rounded-3xl border border-line bg-white px-4 py-4">
-                    <h2 className="font-semibold">Pay the deposit another way</h2>
-                    <input type="hidden" name="id" value={order.id} />
-                    <div className="mt-4 space-y-2">
-                      {depositMethods.map((id) => (
-                        <label key={id} className="block rounded-2xl border border-line px-4 py-3">
-                          <input type="radio" name="method" value={id} defaultChecked={id === (order.depositMethod || "interac")} className="mr-2" />
-                          <span className="font-medium">{methodLabel(id)}</span>
-                        </label>
-                      ))}
-                    </div>
-                    <button className={`${buttonClass} mt-4 w-full`}>Continue</button>
-                  </form>
+                  <details className="mt-3 px-1">
+                    <summary className="cursor-pointer text-sm text-muted">Pay the deposit another way</summary>
+                    <form action={changeDepositMethod} className="mt-3">
+                      <input type="hidden" name="id" value={order.id} />
+                      <div className="space-y-2">
+                        {depositMethods.map((id) => (
+                          <label key={id} className="block rounded-2xl border border-line bg-white px-4 py-3">
+                            <input type="radio" name="method" value={id} defaultChecked={id === (order.depositMethod || "interac")} className="mr-2" />
+                            <span className="font-medium">{methodLabel(id)}</span>
+                          </label>
+                        ))}
+                      </div>
+                      <button className="mt-3 w-full rounded-full border border-line bg-white px-4 py-3 text-sm font-medium">Continue</button>
+                    </form>
+                  </details>
                 ) : null}
               </>
             ) : null}
-            {!choosingPayment && !paid && product && isCashMethod(order.buyerPayment) ? (
+            {!choosingPayment && !paid && product && isCashMethod(order.buyerPayment) && !depositUnpaid ? (
               <section className="mt-4 rounded-3xl border border-line bg-white px-4 py-4">
                 <div className="flex items-center justify-between gap-3">
                   <h2 className="font-semibold">Pay the seller</h2>
