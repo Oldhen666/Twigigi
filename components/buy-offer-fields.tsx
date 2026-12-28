@@ -622,6 +622,7 @@ export function BuyOfferFields({
           pending={pending}
           pickup={pickup}
           pickupDeposit={pickupDeposit}
+          priceCents={parseDollars(salePrice) ?? parseDollars(price) ?? product?.priceCents ?? 0}
           depositError={errors?.pickupDeposit}
           twigUrl={twigUrl}
           twigLive={product?.status === "published"}
@@ -670,6 +671,7 @@ function PaymentChoices({
   pending = false,
   pickup = true,
   pickupDeposit = "0",
+  priceCents = 0,
   depositError,
   twigUrl = "",
   twigLive = false,
@@ -711,6 +713,7 @@ function PaymentChoices({
   pending?: boolean;
   pickup?: boolean;
   pickupDeposit?: string;
+  priceCents?: number;
   depositError?: string;
   twigUrl?: string;
   twigLive?: boolean;
@@ -852,6 +855,17 @@ function PaymentChoices({
                     ? "0 keeps cash at pickup. Any other amount is paid first by e-Transfer, PayPal, Venmo, or credit card — Stripe is connected, so buyers can pay the deposit by card. Card deposits cost you about 2.9% + $0.30 per payment in Stripe fees; buyers are not charged extra."
                     : "0 keeps cash at pickup. Any other amount is paid first by e-Transfer, PayPal, or Venmo — or by credit card if you connect Stripe in Payment settings. Card deposits cost you about 2.9% + $0.30 per payment in Stripe fees; buyers are not charged extra."}
                 </span>
+                {(() => { const dep = Math.round(Number(pickupDeposit || "0") * 100) || 0; return dep > 0 && priceCents > dep ? (
+                  <span className="mt-2 block rounded-xl bg-moss px-3 py-2 text-sm font-medium text-forest">
+                    Buyers pay ${(dep / 100).toFixed(2)} deposit to book pickup + ${((priceCents - dep) / 100).toFixed(2)} cash at pickup.
+                  </span>
+                ) : null; })()}
+                {!stripeReady && (Math.round(Number(pickupDeposit || "0") * 100) || 0) > 0 ? (
+                  <span className="mt-2 block rounded-xl bg-[#f4e7d4] px-3 py-2 text-sm text-[#8a5a2b]">
+                    Connect Stripe so buyers can pay the deposit by card — card deposits convert better than e-Transfer.{" "}
+                    <a href="/dashboard/payments" className="font-medium underline">Connect Stripe</a>
+                  </span>
+                ) : null}
                 {cashDepositProblem(methods, Math.round(Number(pickupDeposit || "0") * 100) || 0, stripeReady) ? (
                   <span className="mt-1 block text-sm text-danger">{cashDepositProblem(methods, Math.round(Number(pickupDeposit || "0") * 100) || 0, stripeReady)}</span>
                 ) : null}

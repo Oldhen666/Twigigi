@@ -3722,9 +3722,10 @@ export function markOrderDepositPaid(id: string, sessionId: string, paymentId = 
   if (order.status === "canceled" || order.status === "fulfilled") return false;
   if (order.depositStatus === "paid") return true;
   const result = db.prepare(
-    `UPDATE orders SET deposit_status = 'paid', deposit_method = 'card', stripe_session_id = ?
+    `UPDATE orders SET deposit_status = 'paid', deposit_method = 'card', stripe_session_id = ?,
+       pickup_confirmed_at = CASE WHEN fulfillment = 'pickup' AND pickup_confirmed_at IS NULL AND pickup_options = '' THEN ? ELSE pickup_confirmed_at END
      WHERE id = ? AND deposit_status != 'paid'`,
-  ).run(sessionId, id);
+  ).run(sessionId, new Date().toISOString(), id);
   void paymentId;
   return result.changes > 0;
 }
@@ -3734,7 +3735,7 @@ export function confirmOrderDepositReceived(id: string, sellerId: string) {
   if (!order || order.sellerId !== sellerId) return false;
   if (order.depositCents < 1 || order.reviewState !== "accepted" || order.status === "canceled" || order.status === "fulfilled") return false;
   if (order.depositStatus === "paid") return true;
-  const result = db.prepare(`UPDATE orders SET deposit_status = 'paid' WHERE id = ? AND seller_id = ?`).run(id, sellerId);
+  const result = db.prepare(`UPDATE orders SET deposit_status = 'paid', pickup_confirmed_at = CASE WHEN fulfillment = 'pickup' AND pickup_confirmed_at IS NULL AND pickup_options = '' THEN ? ELSE pickup_confirmed_at END WHERE id = ? AND seller_id = ?`).run(new Date().toISOString(), id, sellerId);
   return result.changes > 0;
 }
 

@@ -74,7 +74,7 @@ export function methodsForFulfillment(methods: string[], fulfillment: "pickup" |
 
 export function depositPayMethods(methods: string[], stripeReady = false) {
   const transfer = methods.filter((id) => id === "interac" || id === "paypal" || id === "venmo");
-  return stripeReady ? [...transfer, "card"] : transfer;
+  return stripeReady ? ["card", ...transfer] : transfer;
 }
 
 export function cashDepositProblem(methods: string[], depositCents: number, stripeReady = false) {

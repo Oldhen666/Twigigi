@@ -108,14 +108,24 @@ export function CheckoutForm({
   const shippingWaived = mode === "buy" && baseFee > 0 && fee === 0;
   const total = paying && priceCents != null && (mode === "file" || selected) ? merchandise + fee : null;
   const t = ui(lang);
-  const label = mode === "file" ? "Continue to payment" : paying ? t.placeOrder : mode === "quote" ? (lang === "es" ? "Solicitar cotización" : "Request quote") : "Send message";
+  const baseLabel = mode === "file" ? "Continue to payment" : paying ? t.placeOrder : mode === "quote" ? (lang === "es" ? "Solicitar cotización" : "Request quote") : "Send message";
   const payFulfillment = mode === "file" || !(fulfillment === "delivery" || fulfillment === "shipping") ? "pickup" : fulfillment;
   const payMethods = payments ? methodsForFulfillment(payments.methods, payFulfillment) : [];
   const depositCents = mode === "buy" && payFulfillment === "pickup" ? lineDepositCents(pickupDepositCents, quantity, total ?? 0) : 0;
+  const label = mode === "buy" && total != null && depositCents > 0 && isCashMethod(paymentMethod)
+    ? `Pay ${formatMoney(depositCents, currency)} & book`
+    : mode === "buy" && total != null && paymentMethod && !isCashMethod(paymentMethod)
+      ? `Pay ${formatMoney(total, currency)}`
+      : baseLabel;
   const methodKey = payMethods.join("|");
   useEffect(() => {
-    setPaymentMethod((current) => (payMethods.length === 1 ? payMethods[0] : payMethods.includes(current) ? current : ""));
-  }, [methodKey]);
+    setPaymentMethod((current) => {
+      if (payMethods.includes(current)) return current;
+      if (depositCents > 0) return payMethods.find((id) => isCashMethod(id)) ?? payMethods[0] ?? "";
+      return payMethods.find((id) => !isCashMethod(id)) ?? payMethods[0] ?? "";
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [methodKey, depositCents > 0]);
   useEffect(() => {
     if (selected?.id !== "pickup") setPickupTime("");
   }, [selected?.id]);
@@ -561,7 +571,7 @@ export function CheckoutForm({
                   formRef.current?.requestSubmit();
                 }}
               >
-                Place order
+                {label}
               </button>
             </div>
           </div>

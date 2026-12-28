@@ -22,7 +22,7 @@ test("delivery and shipping still hide cash methods", () => {
 
 test("card deposit shows only when the seller connected Stripe", () => {
   assert.deepEqual(depositPayMethods(["cash_pickup", "interac"], false), ["interac"]);
-  assert.deepEqual(depositPayMethods(["cash_pickup", "interac"], true), ["interac", "card"]);
+  assert.deepEqual(depositPayMethods(["cash_pickup", "interac"], true), ["card", "interac"]);
   assert.deepEqual(depositPayMethods(["cash_pickup"], true), ["card"]);
   assert.equal(cashDepositProblem(["cash_pickup"], 500, true), null);
   assert.match(cashDepositProblem(["cash_pickup"], 500, false) ?? "", /connect Stripe/);

@@ -53,6 +53,13 @@ export function PickupCalendar({
   useEffect(() => {
     if (error) setOpen(true);
   }, [error]);
+  useEffect(() => {
+    if (!selectedTime && ready) {
+      const first = earliestPickup(schedules, today, leadHours);
+      if (first) onTime(choiceStamp(first.civil.year, first.civil.month, first.civil.day, first.civil.minutes));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
 
   function shift(delta: number) {
     const next = new Date(Date.UTC(view.year, view.month - 1 + delta, 1));

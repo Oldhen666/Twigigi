@@ -59,8 +59,8 @@ async function OrderView({
   const depositMethods = order.depositMethod && !offeredDepositMethods.includes(order.depositMethod)
     ? [order.depositMethod, ...offeredDepositMethods]
     : offeredDepositMethods;
-  const choosingPayment = query.pay === "choose" && !paid && !canceled && offeredPayments.length > 1;
-  const otherPaymentHref = offeredPayments.length > 1 ? `/order/${order.id}?pay=choose` : "";
+  const choosingPayment = false; void query;
+  const otherPaymentHref = ""; void offeredPayments;
   const copy = buyerOrderCopy(order);
   const question = order.interacQuestion || (order.buyerPayment === "interac" ? product?.interacQuestion ?? "" : "");
   const password = order.interacPassword || (order.buyerPayment === "interac" ? product?.interacPassword ?? "" : "");
@@ -217,6 +217,7 @@ async function OrderView({
                   <div className="space-y-3">
                     {place ? <p className="flex items-start gap-2"><PinIcon /><span><span className="block text-xs uppercase tracking-[0.14em]">Pickup location</span><span className="font-medium text-ink">{place}</span></span></p> : null}
                     {whenLabel ? <p className="flex items-start gap-2"><CalendarIcon /><span><span className="block text-xs uppercase tracking-[0.14em]">Pickup time</span><span className="font-medium text-ink">{parsePickupChoice(order.pickupWindow) ? formatPickupChoice(order.pickupWindow) : whenLabel}</span></span></p> : null}
+                    {parsePickupChoice(order.pickupWindow) ? <p><a className="font-medium text-forest" target="_blank" rel="noreferrer" href={`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(`Pickup: ${order.productTitle}`)}&dates=${calendarStamp(order.pickupWindow)}/${calendarStamp(order.pickupWindow, 30)}&location=${encodeURIComponent(place)}`}>Add to calendar</a></p> : null}
                     {order.deliveryNote ? <p>Delivery instructions: {order.deliveryNote}</p> : null}
                     {order.buyerNote ? <p>Note to seller: {order.buyerNote}</p> : null}
                   </div>
@@ -833,3 +834,10 @@ function CalendarIcon() {
 }
 
 export const metadata = { title: "Order", robots: { index: false, follow: false } };
+
+function calendarStamp(window: string, addMinutes = 0) {
+  const parsed = parsePickupChoice(window);
+  if (!parsed) return "";
+  const date = new Date(Date.UTC(parsed.year, parsed.month - 1, parsed.day, 0, parsed.minutes + addMinutes));
+  return date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "");
+}

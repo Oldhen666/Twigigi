@@ -142,8 +142,13 @@ export function CartCheckout({
   const pickupSummaries = available.map((row) => row.product?.fulfillments.find((item) => item.id === "pickup")?.times ?? []);
   const pickupSummary = pickupSummaries.every((list) => list.join("|") === (pickupSummaries[0]?.join("|") ?? "")) ? pickupSummaries[0] ?? [] : [];
   useEffect(() => {
-    setPaymentMethod((current) => (payMethods.length === 1 ? payMethods[0] : payMethods.includes(current) ? current : ""));
-  }, [methodKey]);
+    setPaymentMethod((current) => {
+      if (payMethods.includes(current)) return current;
+      if (depositCents > 0) return payMethods.find((id) => isCashMethod(id)) ?? payMethods[0] ?? "";
+      return payMethods.find((id) => !isCashMethod(id)) ?? payMethods[0] ?? "";
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [methodKey, depositCents > 0]);
   useEffect(() => {
     if (!ready) return;
     if (chosen?.id !== "pickup") setPickupTime("");

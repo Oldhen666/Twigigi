@@ -102,8 +102,8 @@ export function PayChoice({
           return (
           <label key={id} className={`block rounded-2xl border px-4 py-3 ${selected === id ? "border-forest bg-moss" : "border-line"}`}>
             <input type="radio" name="paymentMethod" value={id} checked={selected === id} onChange={() => onSelect(id)} className="mr-2" />
-            <span className="font-medium">{methodLabel(id)}</span>
-            <span className="mt-1 block pl-6 text-sm text-muted">{note}</span>
+            <span className="font-medium">{cash && depositCents > 0 ? "Book pickup — deposit + cash" : methodLabel(id)}</span>
+            <span className="mt-1 block pl-6 text-sm text-muted">{note}{cash && depositCents > 0 ? " · Locks this item for you" : ""}</span>
             <span className="sr-only">{formatMoney(amount, currency)}</span>
           </label>
           );
